@@ -2,7 +2,7 @@
 
 How the design (`design_document.pdf`, v0.2) will be built, **stage by stage**. Each stage ends with a **gate**: a set of checks that must pass before the next stage starts. A stage is committed only when its gate is green.
 
-> Status: **not started**. Tick the boxes as each stage passes its gate.
+> Status: **Stage 1 complete** (GitHub CI run pending first push). Tick the boxes as each stage passes its gate.
 
 ---
 
@@ -79,16 +79,23 @@ The estimate is above the brief's 8–12 hours. Stages 1–10 are the **core sli
 **Build**
 - `docker-compose.yml` with `db` (postgres:16, healthcheck, named volume) and `migrate` services only.
 - `sql/ddl/000_schemas.sql`: create the schemas `raw`, `staging`, `dw`, `mart`, `ops`, `pii`.
-- `scripts/migrate.py`: apply numbered `sql/ddl/*.sql` files in order, record each in `ops.schema_migrations`, skip ones already applied.
+- `src/pipeline/migrate.py` (`moringa-migrate`): apply numbered `sql/ddl/*.sql` files in order, record each in `ops.schema_migrations`, skip ones already applied.
 - `src/pipeline/config.py`: read settings from environment variables and `config/pipeline.yaml`; fail with a clear message if a required setting is missing.
 - `tests/conftest.py`: a `db` fixture that creates a throw-away test database and runs the migrations.
 - `.github/workflows/ci.yml`: ruff → pytest, with a Postgres service container.
 
 **Gate**
-- [ ] `docker compose up db migrate` exits 0 and all six schemas exist (`\dn`).
-- [ ] Running `migrate` a second time applies nothing.
-- [ ] Unit test: config fails clearly when `POSTGRES_PASSWORD` is unset.
-- [ ] `make lint` and `make test` pass locally; CI passes on GitHub.
+- [x] `docker compose up db migrate` exits 0 and all six schemas exist (`\dn`).
+- [x] Running `migrate` a second time applies nothing.
+- [x] Unit test: config fails clearly when `POSTGRES_PASSWORD` is unset.
+- [x] `make lint` and `make test` pass locally (11 tests: 6 unit, 5 integration, none skipped).
+- [ ] CI passes on GitHub. *Workflow written and its YAML validated; confirm on the first push.*
+
+**Notes from the build**
+- The database is exposed on host port **5433** because 5432 is taken by a local Postgres; containers still use `db:5432`.
+- The migration runner lives in the package (`pipeline.migrate`) rather than `scripts/`, so the Docker image can run it.
+- Prefect **3** is pinned (current release); the design document says Prefect 2. Same approach, to be corrected in the design doc at Stage 10.
+- Extra safety beyond the plan: an applied migration that is later edited is refused (checksum), a failing migration rolls back completely, and an advisory lock prevents two migrators running at once. Each has a test.
 
 **Commits:** `build: add postgres service and migration runner`, `feat(config): load settings from env and yaml`, `ci: lint and test on every push`
 
@@ -364,3 +371,4 @@ The estimate is above the brief's 8–12 hours. Stages 1–10 are the **core sli
 | Date | Stage | Result | Notes |
 |---|---|---|---|
 | 2026-11-27 | 0: Scaffold, data, design | ✅ | 3 commits; clarifications C-1–C-4 adopted |
+| 2026-11-27 | 1: Foundations | ✅ (CI on GitHub pending) | 11 tests green; DB on port 5433 |
