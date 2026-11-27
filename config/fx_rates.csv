@@ -1,0 +1,3 @@
+currency,rate_to_kes,valid_from,valid_to,source
+KES,1.0,2000-01-01,9999-12-31,identity
+USD,129.0,2000-01-01,9999-12-31,README_data.md suggested reference rate

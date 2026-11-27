@@ -1,0 +1,17 @@
+# Pipeline configuration. Paths are relative to DATA_DIR; no credentials here.
+sources:
+  leads: leads.csv
+  applications: applications.csv
+  payments: payments.csv
+  campaigns: campaigns.csv
+  program_fees: program_fees.csv
+  intakes: intakes.csv
+
+reporting_currency: KES
+fx_rates_file: config/fx_rates.csv
+
+schemas:
+  raw: raw
+  staging: staging
+  warehouse: dw
+  ops: ops   # run log, rejects, data-quality results

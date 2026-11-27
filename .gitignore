@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Secrets / local config
+.env
+
+# Local artefacts
+logs/
+*.log
+.cache/
+
+# Assessment brief (confidential, not part of the submission)
+*.pdf
+!docs/design/*.pdf
+
+# Generated scale-test data (Task 1.3)
+data/generated/
+
+# Original data archive (contents extracted to data/raw/)
+*.zip
