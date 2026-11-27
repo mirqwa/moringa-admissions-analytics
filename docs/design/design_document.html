@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moringa BI: Solution Design</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 18mm 16mm;
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt Helvetica, Arial, sans-serif; color: #888; }
+    @bottom-left { content: "Moringa BI: Solution Design (v0.2)"; font: 8pt Helvetica, Arial, sans-serif; color: #888; } }
+  @page :first { @bottom-left { content: ""; } @bottom-right { content: ""; } }
+  :root { --ink:#1b2333; --muted:#5b6475; --accent:#e8590c; --navy:#14213d; --line:#d9dee7; --soft:#f4f6fa; --ok:#2b8a3e; --warn:#b35c00; }
+  html { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 9.6pt; color: var(--ink); line-height: 1.45; }
+  body { margin: 0; }
+  h1 { font-size: 22pt; margin: 0 0 4px; color: var(--navy); }
+  table { break-before: auto; }
+  h2 + table, h3 + table, h3 + ol, h3 + ul { break-before: avoid; }
+  h2 { font-size: 14pt; color: var(--navy); border-bottom: 2px solid var(--accent); padding-bottom: 3px; margin: 22px 0 8px; break-after: avoid; }
+  h3 { font-size: 11pt; color: #1971c2; margin: 14px 0 5px; break-after: avoid; }
+  h4 { font-size: 9.8pt; margin: 10px 0 4px; break-after: avoid; }
+  p { margin: 4px 0 7px; }
+  ul, ol { margin: 3px 0 8px; padding-left: 18px; }
+  li { margin: 2px 0; }
+  code { font-family: "DejaVu Sans Mono", Menlo, monospace; font-size: 8.3pt; background: var(--soft); padding: 0 3px; border-radius: 2px; }
+  pre { font-family: "DejaVu Sans Mono", Menlo, monospace; font-size: 7.9pt; background: var(--soft); border: 1px solid var(--line); padding: 7px 9px; border-radius: 3px; white-space: pre-wrap; break-inside: avoid; margin: 5px 0 9px; }
+  table { border-collapse: collapse; width: 100%; margin: 5px 0 10px; font-size: 8.5pt; break-inside: auto; }
+  tr { break-inside: avoid; }
+  thead { display: table-header-group; break-after: avoid; }
+  thead + tr, tbody > tr:first-child { break-before: avoid; }
+  th { background: var(--navy); color: #fff; text-align: left; padding: 4px 6px; font-weight: 600; }
+  td { border-bottom: 1px solid var(--line); padding: 4px 6px; vertical-align: top; }
+  tr:nth-child(even) td { background: #fafbfd; }
+  .cover { height: 245mm; display: flex; flex-direction: column; justify-content: center; break-after: page; }
+  .cover .tag { color: var(--accent); font-weight: 700; letter-spacing: .08em; font-size: 9pt; }
+  .cover .sub { font-size: 12pt; color: var(--muted); margin-top: 6px; }
+  .cover .meta { margin-top: 40px; font-size: 9pt; color: var(--muted); }
+  .callout { border-left: 4px solid var(--accent); background: #fff4ec; padding: 7px 10px; margin: 8px 0 10px; break-inside: avoid; }
+  .callout.blue { border-color: #1971c2; background: #edf4fc; }
+  .callout.green { border-color: var(--ok); background: #edf8ef; }
+  .decision { border: 1px solid var(--line); border-radius: 4px; margin: 7px 0 10px; break-inside: avoid; }
+  .decision .hd { background: var(--soft); padding: 4px 8px; font-weight: 700; border-bottom: 1px solid var(--line); }
+  .decision .bd { padding: 5px 8px; }
+  .decision .bd p { margin: 2px 0 4px; }
+  .lbl { font-weight: 700; color: var(--muted); font-size: 8pt; text-transform: uppercase; letter-spacing: .04em; margin-right: 4px; }
+  .toc ol { columns: 2; column-gap: 24px; font-size: 9.5pt; }
+  .pb { break-before: page; }
+  .small { font-size: 8.3pt; color: var(--muted); }
+  .pill { display: inline-block; font-size: 7.5pt; padding: 0 5px; border-radius: 8px; background: #e7ebf3; color: var(--navy); font-weight: 600; }
+  .crit { background: #ffe3e3; color: #c92a2a; } .warn { background: #fff3bf; color: #8a5a00; }
+  /* flow diagram */
+  .flow { display: flex; align-items: stretch; gap: 0; margin: 8px 0 12px; break-inside: avoid; }
+  .flow .stage { flex: 1; border: 1.5px solid var(--navy); border-radius: 5px; padding: 6px 7px; background: #fff; font-size: 8pt; }
+  .flow .stage b { display: block; color: var(--navy); font-size: 8.8pt; margin-bottom: 2px; }
+  .flow .arrow { width: 16px; display: flex; align-items: center; justify-content: center; color: var(--accent); font-weight: 900; font-size: 13pt; }
+  .flow .stage.src { background: #fff4ec; border-color: var(--accent); }
+  .flow .stage.app { background: #edf4fc; border-color: #1971c2; }
+  .side { display: flex; gap: 10px; margin: -4px 0 12px; break-inside: avoid; }
+  .side div { flex: 1; border: 1.5px dashed #868e96; border-radius: 5px; padding: 5px 7px; font-size: 8pt; background: #fafafa; }
+  /* star diagram */
+  .star { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 9px; margin: 8px 0 12px; break-inside: avoid; }
+  .ent { border: 1.5px solid #1971c2; border-radius: 4px; font-size: 7.6pt; background: #fff; }
+  .ent .t { background: #1971c2; color: #fff; font-weight: 700; padding: 2px 6px; font-size: 8.2pt; }
+  .ent.fact { border-color: var(--accent); } .ent.fact .t { background: var(--accent); }
+  .ent.ops { border-color: #868e96; } .ent.ops .t { background: #868e96; }
+  .ent .c { padding: 3px 6px; line-height: 1.35; font-family: "DejaVu Sans Mono", Menlo, monospace; font-size: 7.1pt; }
+  .ent .g { padding: 2px 6px 3px; color: var(--muted); font-style: italic; border-top: 1px dashed var(--line); font-size: 7.3pt; }
+  .col { display: flex; flex-direction: column; gap: 9px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .kpi { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 12px; }
+  .kpi div { border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; background: var(--soft); }
+  .kpi b { display: block; font-size: 14pt; color: var(--navy); }
+  .kpi span { font-size: 7.8pt; color: var(--muted); }
+  .mock { border: 1.5px solid var(--line); border-radius: 5px; padding: 6px; font-size: 7.8pt; background: #fff; break-inside: avoid; }
+  .mock .bar { background: var(--navy); color: #fff; padding: 3px 7px; border-radius: 3px; display: flex; justify-content: space-between; }
+  .mock .filters { margin: 5px 0; display: flex; gap: 6px; }
+  .mock .filters span { border: 1px solid var(--line); border-radius: 3px; padding: 1px 6px; background: var(--soft); }
+  .mock .tabs span { display: inline-block; padding: 2px 8px; border-bottom: 2px solid transparent; }
+  .mock .tabs span.on { border-color: var(--accent); font-weight: 700; }
+  .mock .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 5px; }
+  .mock .grid div { border: 1px dashed #adb5bd; border-radius: 3px; padding: 14px 6px; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<!-- ============ COVER ============ -->
+<section class="cover">
+  <div class="tag">MORINGA · DATA ENGINEER TECHNICAL ASSESSMENT</div>
+  <h1>Admissions Funnel &amp; Revenue BI<br>Solution Design</h1>
+  <div class="sub">How the product is built from start to finish, and why each choice was made, before any code is written</div>
+  <div class="meta">
+    Version 0.2 &nbsp;·&nbsp; 27 November 2026 &nbsp;·&nbsp; clarifications resolved<br>
+    Scope: Parts 1–5 of the assessment brief<br>
+    Status: design only, nothing implemented yet
+  </div>
+  <div class="callout blue" style="margin-top:30px">
+    <b>How to read this document.</b> Section 1 sets out the goal and how the work is prioritised. Section 2 lists what profiling the data revealed, since most later decisions follow from it. Sections 3–12 cover the solution layer by layer. Each major choice is shown as a <i>Decision</i> box with its reasons and the alternatives rejected. Section 13 records the clarifications raised with Moringa and the assumptions adopted. Section 14 is the delivery and commit plan.
+  </div>
+</section>
+
+<!-- ============ TOC ============ -->
+<section class="toc" style="break-after: page">
+  <h2>Contents</h2>
+  <ol>
+    <li>Goal, scope and guiding principles</li>
+    <li>What the data actually looks like</li>
+    <li>Architecture overview</li>
+    <li>Technology choices</li>
+    <li>Business definitions (the metric contract)</li>
+    <li>Data cleaning rules</li>
+    <li>Warehouse design (star schema)</li>
+    <li>Pipeline design</li>
+    <li>Data quality, alerting and orchestration</li>
+    <li>Performance at 1M+ rows</li>
+    <li>Dashboard design</li>
+    <li>Deployment, security and governance</li>
+    <li>Risks, assumptions and clarifications</li>
+    <li>Delivery plan and commit strategy</li>
+    <li>Appendix: brief-to-design traceability</li>
+  </ol>
+</section>
+
+<!-- ============ 1 ============ -->
+<h2>1. Goal, scope and guiding principles</h2>
+<p>Moringa's leadership wants <b>one trusted view of the admissions funnel and its link to revenue</b>. Today a BI Analyst rebuilds it by hand every Monday from four source extracts and two reference tables. The product replaces that manual process with an automated, tested and documented pipeline feeding a dashboard that a non-technical leader can use without help.</p>
+
+<h3>The four business questions the design must answer</h3>
+<table>
+  <thead><tr><th style="width:4%">#</th><th style="width:44%">Question</th><th>Where it is answered</th></tr></thead>
+  <tr><td>Q1</td><td>Leads → applications → admissions → paying students per intake, program and channel, with conversion at each step</td><td><code>fact_lead</code>, <code>fact_application</code>, <code>fact_payment</code> → <code>mart_funnel</code> → Admissions funnel view</td></tr>
+  <tr><td>Q2</td><td>Cost per lead and cost per enrolled student by channel</td><td><code>fact_campaign_spend</code> + first-touch attribution → <code>mart_marketing</code> → Marketing view</td></tr>
+  <tr><td>Q3</td><td>Collected revenue vs outstanding fees per intake, in KES</td><td><code>fact_payment</code> (signed KES) + expected fee from SCD2 <code>dim_program</code> → <code>mart_revenue</code> → Revenue view</td></tr>
+  <tr><td>Q4</td><td>Time from first contact → application → first payment</td><td><code>mart_person_journey</code> (median and P90 by program) → Funnel view, "time to convert" panel</td></tr>
+</table>
+
+<h3>Guiding principles</h3>
+<ol>
+  <li><b>A working, tested, documented slice before breadth.</b> The brief says so explicitly. Every component starts at the simplest version that meets the requirement. Extras (dbt, a Prefect server UI, cloud deployment) are listed as "next", not built.</li>
+  <li><b>Every number can be traced.</b> No row is dropped silently. Each source row ends up loaded, merged as a duplicate, or quarantined with a reason code, and the pipeline checks that these add up.</li>
+  <li><b>One definition per metric.</b> Metrics are defined once (Section 5), implemented once in SQL views, and quoted word for word in the user guide.</li>
+  <li><b>Privacy by design.</b> Personal data is separated from analytical data from the first table, not added at the end.</li>
+  <li><b>Easy to explain.</b> Plain Python, SQL and Postgres are preferred over frameworks whose behaviour is hard to defend line by line in the live review.</li>
+</ol>
+
+<!-- ============ 2 ============ -->
+<h2>2. What the data actually looks like</h2>
+<p>All six files were profiled before designing anything. The brief warns that its list of problems "is not exhaustive", and profiling found several it doesn't mention. Exercise "today" is <b>2026-11-20</b> (from <code>README_data.md</code>).</p>
+
+<div class="kpi">
+  <div><b>20,000</b><span>lead records → <b>18,400</b> distinct people</span></div>
+  <div><b>6,000</b><span>applications · 2,704 enrolled · 359 withdrawn</span></div>
+  <div><b>8,990</b><span>payment rows · 284 exact duplicates · 359 refunds</span></div>
+  <div><b>285 / 300</b><span>campaign-months present · 15 missing</span></div>
+</div>
+
+<table>
+  <thead><tr><th style="width:15%">File</th><th style="width:47%">Finding (with evidence)</th><th>Design consequence</th></tr></thead>
+  <tr><td><b>leads</b></td><td>1,536 repeat lead records for the same email (19,600 emailed leads → 18,064 unique addresses). 400 leads have no email; 62 of them share a phone number with an emailed lead.</td><td>Resolve people with email first, then phone (Section 6.2). Count leads at <b>person</b> level.</td></tr>
+  <tr><td></td><td>Emails differ in case, have stray spaces and use <b>plus-addressing</b> (<code>name+web@</code>, <code>name+ads@</code>; 903 values across all files). Duplicate transaction T-88122 is the same payment written as <code>ule.kimani7@…</code> and <code>ule.kimani7+web@…</code>.</td><td>Normalise email as trim → lower-case → remove the <code>+tag</code>.</td></tr>
+  <tr><td></td><td>Phones come in 6 formats (<code>+254 7xx</code>, <code>2547xx</code>, <code>07xx-xxx-xxx</code>, …). All normalise to valid 9-digit Kenyan numbers. Each email maps to exactly one phone and each phone to one email.</td><td>Store phones as E.164 (<code>+2547XXXXXXXX</code>). Linking by phone is safe because the mapping is 1:1.</td></tr>
+  <tr><td></td><td><code>created_date</code> comes in 4 formats. 197 rows are <code>MM-DD-YYYY</code> (detectable because the second number is &gt;12); 229 rows are ambiguous (both numbers ≤12).</td><td>Use explicit format rules; ambiguous dates are read day-first, as README_data says.</td></tr>
+  <tr><td></td><td>Campaign names use 3 styles, about 3,650 rows each: <code>facebook-data-science-2026-05</code>, <code>FB_Jan_DS</code>, <code>Facebook October - Data Science</code>. The last two have <b>no year</b>. 6,056 are blank or <code>N/A</code>; 2,949 are offline campaigns (Open Day, Referral Program…).</td><td>A tested parser maps names to (channel, program, month). The year comes from the 12-month spend window. Offline campaigns become unpaid campaign members.</td></tr>
+  <tr><td></td><td>The source column has 20 spellings of 9 channels (<code>FB</code>, <code>Facebook Ads</code>, <code>Tik Tok</code>…). Where a campaign is present, its channel matches the source channel 100% of the time.</td><td>One channel-alias table, also used for <code>campaigns.channel</code> ("Google Ads" → Google).</td></tr>
+  <tr><td><b>applications</b></td><td>240 applications have no matching lead (113 blank <code>lead_id</code>, 127 unknown IDs), and none of their emails appears in leads.</td><td>Load them. The person comes from the application email and the channel is "Unknown". They are not rejected.</td></tr>
+  <tr><td></td><td>Status has 20 spellings of 5 values. 149 <code>Applied</code> rows have no decision date, which is expected.</td><td>trim + lower → accepted values; data-quality check on the set of statuses.</td></tr>
+  <tr><td></td><td>20 applications have <code>applied_date</code> after "today" (as late as 2027-12-16). <b>All 20</b> have a decision date <i>before</i> the applied date, which points to a typo in the year.</td><td>Keep the application and set <code>applied_date</code> to NULL, logged as <code>FUTURE_DATE</code>. Don't guess the correction (Section 6).</td></tr>
+  <tr><td></td><td>405 applications in intakes from 2026-03 onwards still use the old name "Software Engineering" (the rename took effect 2026-03-01). Payments show the 2026-03 intake was charged the <b>new</b> fee (max paid 210,000).</td><td>Type 2 program dimension. The fee version is chosen by <b>intake start date</b>, not by the name typed on the form.</td></tr>
+  <tr><td></td><td>At individual lead-record level, 186 applications appear to be made <i>before</i> the lead was created. At person level (earliest lead per person) only 7 remain.</td><td>Q4 measures from the person's <b>first</b> lead date. The remaining 7 negative durations are flagged and excluded from percentiles.</td></tr>
+  <tr><td><b>payments</b></td><td>284 transaction IDs appear twice. All are <b>exact copies</b> apart from email case or a +tag. Keeping both would overstate revenue by <b>18.25M KES</b>.</td><td>Keep the first row and log the copy as <code>DUPLICATE_TXN</code>. If two rows with the same ID ever differ in amount or date, quarantine both (<code>CONFLICTING_TXN</code>).</td></tr>
+  <tr><td></td><td>180 payments (11.7M KES, 2.3% of cash) can't be linked to any application, lead or email.</td><td>Quarantine as <code>UNKNOWN_STUDENT</code>. Show them on the Revenue view as <b>"unattributed collections"</b> so totals still match Finance.</td></tr>
+  <tr><td></td><td>Currency and type use mixed case. All 359 refunds are already negative and all belong to Withdrawn applications. Every Enrolled application has at least one payment; no Admitted application has one.</td><td>Status and payments agree, which supports the status-based funnel definitions. Refunds are netted, never counted as payments.</td></tr>
+  <tr><td></td><td>Payment amounts follow instalment plans (50,000 / 52,500 / 37,500 …). USD amounts × 129 come out to round KES values.</td><td>This confirms <b>1 USD = 129 KES</b> is the rate used at source, so the suggested static rate is correct here.</td></tr>
+  <tr><td><b>campaigns</b></td><td>Spend appears in 6 text formats (<code>Ksh 50,500</code>, <code>KSh. 39,000</code>, <code>$387</code>, <code>USD 300</code>, bare numbers). The currency column is blank on 197 of 285 rows. 15 of 300 campaign-months are missing.</td><td>Take currency from the symbol, then the column, otherwise reject. Missing months stay <b>missing, not zero</b> (Decision 6.4; assumption C-1).</td></tr>
+</table>
+
+<div class="callout">
+  <b>A finding worth bringing up in the live review (Task 5.2).</b> For the May 2026 intake, the clean figure (duplicates removed, refunds netted) is 107.2M KES. Simply summing the raw file (duplicates kept, refunds ignored) gives 114.1M KES, which is <b>6.5% higher</b>. That is almost exactly the "6% gap" the Finance Manager raises in the scenario. The design makes this kind of gap easy to explain: a reconciliation table shows raw total → duplicates removed → refunds → unattributed → reported.
+</div>
+
+<!-- ============ 3 ============ -->
+<h2>3. Architecture overview</h2>
+<div class="flow">
+  <div class="stage src"><b>Source extracts</b>leads, applications, payments, campaigns (CSV)<br>+ program_fees, intakes<br>+ <code>config/</code> (FX rates, alias tables)</div>
+  <div class="arrow">→</div>
+  <div class="stage"><b>raw</b> schema<br>Text columns, loaded exactly as received, plus <code>_run_id</code>, <code>_file_hash</code>, <code>_row_num</code>, <code>_loaded_at</code>. Append-only.</div>
+  <div class="arrow">→</div>
+  <div class="stage"><b>staging</b> schema<br>Typed and normalised, deduplicated, people resolved. Bad rows go to <code>ops.rejects</code>.</div>
+  <div class="arrow">→</div>
+  <div class="stage"><b>dw</b> schema<br>Star schema: dimensions (one Type 2) and 4 facts. Upserts on natural keys.</div>
+  <div class="arrow">→</div>
+  <div class="stage"><b>mart</b> schema<br>Materialised views: funnel, marketing, revenue, journey, reconciliation.</div>
+  <div class="arrow">→</div>
+  <div class="stage app"><b>Flask + Dash</b><br>Data-access layer → cached queries → 3 views. Login and roles.</div>
+</div>
+<div class="side">
+  <div><b>ops</b> schema: <code>pipeline_run</code>, <code>step_log</code>, <code>rejects</code>, <code>dq_result</code>, <code>alert</code>, <code>erasure_suppression</code>. The dashboard reads it for "last refreshed" and run status.</div>
+  <div><b>pii</b> schema: <code>person_contact</code> (name, email, phone). Only the pipeline and the authorised <code>pii_admin</code> role can read it.</div>
+  <div><b>Prefect</b> flow: weekly schedule (Monday 05:00 Nairobi time), retries, failure hook → Slack webhook stub + <code>ops.alert</code>.</div>
+</div>
+
+<div class="decision"><div class="hd">Decision 3.1: Layers in Postgres (raw → staging → dw → mart), with transformation in Python and SQL</div><div class="bd">
+<p><span class="lbl">Why</span>The brief requires a raw/staging layer and no transforming in place. Keeping each layer as a database schema lets every step be re-run on its own, lets any reported number be traced back to its source row (<code>_file_hash</code>, <code>_row_num</code>), and makes the whole history easy to inspect with SQL in the live review.</p>
+<p><span class="lbl">How the work splits</span>Python (pandas) handles messy, row-by-row cleaning that is hard to express in SQL: parsing dates, campaign names and spend text, and resolving people. SQL handles everything relational: loading dimensions and facts, upserts, data-quality checks and marts.</p>
+<p><span class="lbl">Rejected</span><b>Transforming in memory and writing only final tables:</b> it fails the brief's staging requirement and can't be audited. <b>All transformation in SQL/dbt:</b> parsing three campaign-name formats with missing years and four date formats is clearer and easier to unit-test in Python.</p>
+</div></div>
+
+<!-- ============ 4 ============ -->
+<h2>4. Technology choices</h2>
+<table>
+  <thead><tr><th style="width:16%">Concern</th><th style="width:18%">Choice</th><th style="width:36%">Why</th><th>Alternatives rejected</th></tr></thead>
+  <tr><td>Warehouse</td><td><b>PostgreSQL 16</b></td><td>Real primary/foreign keys and constraints, <code>EXPLAIN ANALYZE</code>, materialised views with concurrent refresh, partitioning, row-level security, and <code>percentile_cont</code> for medians and P90. Runs in one container. Very widely used.</td><td><b>DuckDB:</b> fast and simple, but no concurrent writers, no roles or row-level security, and weaker for showing database design and access control. <b>BigQuery:</b> the brief wants it to run locally with one command; BigQuery belongs in the cloud design (Task 4.3).</td></tr>
+  <tr><td>Transformation</td><td><b>pandas 2 + SQL</b></td><td>Small data (about 35k rows); pandas is well known and easy to explain. SQL does the set-based loading.</td><td><b>polars:</b> faster, but speed isn't the bottleneck at this size and pandas is easier to defend. <b>dbt:</b> good for SQL models and tests, but adds a second toolchain to the delivery (listed as "next").</td></tr>
+  <tr><td>Data quality</td><td><b>pandera</b> (DataFrames) + <b>SQL checks</b> (warehouse)</td><td>pandera validates staging DataFrames in Python with little code. Referential integrity, reconciliation and freshness are naturally SQL questions, so those run as SQL checks recorded in <code>ops.dq_result</code>.</td><td><b>Great Expectations:</b> heavy setup (context, stores, data docs) for the size of this project. <b>dbt tests:</b> would require dbt.</td></tr>
+  <tr><td>Orchestration</td><td><b>Prefect 2</b></td><td>Flows are plain Python. Per-task retries, cron schedules and failure hooks need no extra infrastructure (<code>flow.serve()</code> in one container). Easy to explain in 3–4 lines, as the brief asks.</td><td><b>Airflow:</b> needs a scheduler, webserver, metadata database and workers, which is too much for one weekly job. <b>cron:</b> no retries, run history or failure hooks.</td></tr>
+  <tr><td>Web app</td><td><b>Flask + Dash</b> (Dash mounted on Flask), <b>Flask-Login</b>, <b>Flask-Caching</b></td><td>The brief requires Flask or Django with Dash. Flask is the server Dash already uses, so mounting it is simple and avoids the Django–Dash bridge.</td><td><b>Django + django-plotly-dash:</b> more structure (ORM, admin) than a read-only dashboard needs, plus a third-party bridge.</td></tr>
+  <tr><td>Database access</td><td><b>SQLAlchemy Core</b> + psycopg 3</td><td>Parameterised queries and connection pooling without an ORM. Queries stay visible SQL, which helps keep the metric contract matching the SQL exactly.</td><td><b>An ORM:</b> hides the SQL that the user guide must match.</td></tr>
+  <tr><td>Packaging, tests, lint</td><td>pyproject, pytest, ruff</td><td>Standard, quick and runs with one command.</td><td>tox or nox: not needed for one Python version.</td></tr>
+  <tr><td>Delivery</td><td>Docker Compose, GitHub Actions</td><td>Required by the brief. One command (<code>docker compose up</code>) starts the database, pipeline and web app.</td><td>Kubernetes manifests: far beyond the scope.</td></tr>
+</table>
+
+<!-- ============ 5 ============ -->
+<h2>5. Business definitions (the metric contract)</h2>
+<p>These definitions are implemented once as SQL views in the <code>mart</code> schema and copied word for word into <code>docs/user_guide.md</code>. The brief requires metric definitions to match the SQL exactly.</p>
+
+<table>
+  <thead><tr><th style="width:18%">Term</th><th style="width:52%">Definition</th><th>Reason</th></tr></thead>
+  <tr><td><b>Person</b></td><td>One human, identified by normalised email; where there is no email, by normalised phone. Email and phone records that share a phone number are merged.</td><td>Brief ground rule. Each email maps to exactly one phone in the data, so linking them is safe.</td></tr>
+  <tr><td><b>Lead</b> (funnel stage)</td><td>A person with at least one lead record. Counted <b>once per person</b>, with intake, channel and campaign taken from their <b>first</b> lead record (first-touch).</td><td>Repeat enquiries are the same person, so counting records would overstate the top of the funnel by about 8%.</td></tr>
+  <tr><td><b>Lead intake</b></td><td>The first intake whose start date is at least 14 days after the first lead's created date.</td><td>Rule from README_data.</td></tr>
+  <tr><td><b>Application</b></td><td>One application record. Uses the intake written on the application.</td><td>README_data: "applications carry their own intake". The application intake matches the attributed lead intake 97.8% of the time.</td></tr>
+  <tr><td><b>Admitted</b></td><td>Application status is Admitted, Enrolled or Withdrawn.</td><td>All three were offered a place (Withdrawn means "admitted, then withdrew").</td></tr>
+  <tr><td><b>Paying student</b></td><td>An application with at least one payment (not a refund), whatever happened later.</td><td>Matches the brief's "paid" stage. Includes students who paid and then withdrew.</td></tr>
+  <tr><td><b>Enrolled student</b></td><td>Application status Enrolled (admitted and paid; README_data definition).</td><td>Used for cost per enrolled student.</td></tr>
+  <tr><td><b>Step conversion</b></td><td>Count at a stage ÷ count at the previous stage, for the same filters. Shown as a percentage, or "—" when the previous stage is 0.</td><td>Avoids dividing by zero and shows the funnel step by step.</td></tr>
+  <tr><td><b>Channel</b></td><td>One of 9 channels: Facebook, Instagram, Google, LinkedIn, TikTok (paid) and WhatsApp, Referral, Events, Organic (unpaid), plus Unknown for applications with no lead.</td><td>The many source spellings are collapsed through an alias table.</td></tr>
+  <tr><td><b>Cost per lead (CPL)</b></td><td>Paid-channel spend in KES for a month ÷ new leads (first-touch people) attributed to that channel in that month. Unpaid channels show "no spend", not 0.</td><td>Spend measures what brought <i>new</i> people in. Showing 0 for organic channels would suggest they are free and the best performers.</td></tr>
+  <tr><td><b>Cost per enrolled student</b></td><td>Channel spend ÷ enrolled students whose first touch was that channel, by month of first touch. A 3-month rolling average is shown alongside.</td><td>Ties cost to the month the money was spent. The rolling average smooths the lag between lead and enrolment.</td></tr>
+  <tr><td><b>Collected revenue</b></td><td>Sum of payments minus refunds, in KES, after removing duplicates, for applications in the intake.</td><td>Brief ground rule: refunds reduce revenue and are never counted as payments.</td></tr>
+  <tr><td><b>Expected fees</b></td><td>For Enrolled applications: the program fee in effect on the intake start date (SCD2). Withdrawn applications: expected = what they kept, so outstanding = 0.</td><td>The 2026-03 intake was charged the post-rename fee of 210,000, which matches the intake-date rule.</td></tr>
+  <tr><td><b>Outstanding fees</b></td><td>Expected fees minus collected revenue, per enrolled application, never below 0.</td><td>No overpayments exist today, but the floor guards against them.</td></tr>
+  <tr><td><b>Unattributed collections</b></td><td>Payments that can't be linked to any application (UNKNOWN_STUDENT), shown separately in KES.</td><td>Keeps the total equal to Finance's cash without assigning money to the wrong intake.</td></tr>
+  <tr><td><b>Days to apply / to pay</b></td><td>Applied date − first lead date; first payment date − applied date. Median and P90 (<code>percentile_cont</code>) by program. Negative or NULL durations are excluded and counted.</td><td>Q4. Using the person's first lead fixes 179 of the 186 apparent negative durations.</td></tr>
+</table>
+
+<div class="decision"><div class="hd">Decision 5.1: First-touch attribution for channels, and the most recent record for person details</div><div class="bd">
+<p><span class="lbl">Why</span>446 people have repeat lead records from <i>different</i> channels, so the funnel needs one attribution rule. First-touch credits the channel that brought the person in, which is what CPL measures. Q4 asks for time from <i>first</i> contact, so first-touch keeps both answers consistent. Task 1.2 Q5 (keep the most recently updated duplicate) is still used for person details such as current program interest and contact.</p>
+<p><span class="lbl">Rejected</span><b>Last-touch:</b> rewards retargeting and makes CPL depend on whoever touched last. <b>Multi-touch:</b> hard to explain to a non-technical leader and not justified at this scale. Both remain possible later because <code>fact_lead</code> keeps every lead record.</p>
+<p><span class="lbl">Status</span>Raised with Moringa as clarification C-4; adopted as our own assumption at their request (Section 13).</p>
+</div></div>
+
+<!-- ============ 6 ============ -->
+<h2>6. Data cleaning rules</h2>
+<p>Every rule is a pure, unit-tested function in <code>pipeline/transform/</code>. Alias tables live in <code>config/</code> as CSV files, so the business can review them without reading code. These rules go into the README under <i>Data cleaning rules</i>.</p>
+
+<h3>6.1 Field normalisation</h3>
+<table>
+  <thead><tr><th style="width:14%">Field</th><th style="width:50%">Rule</th><th>Why</th></tr></thead>
+  <tr><td>Email</td><td>trim → lower-case → remove <code>+tag</code> from the part before <code>@</code>. Invalid (no <code>@</code>) → NULL and a warning.</td><td>Plus-addressed emails reach the same inbox; the T-88122 duplicate proves the two forms are the same person.</td></tr>
+  <tr><td>Phone</td><td>Keep digits only. Remove a leading <code>254</code> or <code>0</code>; exactly 9 digits remain → <code>+254XXXXXXXXX</code>. Anything else → NULL and a warning.</td><td>E.164 is the standard; all 20,000 phones pass.</td></tr>
+  <tr><td>Dates</td><td>Try formats in order: ISO <code>YYYY-MM-DD</code> → <code>DD/MM/YYYY</code> → <code>DD-MM-YYYY</code>, or <code>MM-DD-YYYY</code> when the second number is &gt;12 → <code>D Mon YYYY</code>. Ambiguous dates are read day-first.</td><td>README_data convention. Explicit formats make no silent guesses, unlike <code>dateutil</code>.</td></tr>
+  <tr><td>Future dates</td><td>Event date after the run's "as of" date (2026-11-20) → field set to NULL, row kept, issue logged <code>FUTURE_DATE</code>.</td><td>Status and intake are still valid. Correcting the year would be a guess (Decision 6.3).</td></tr>
+  <tr><td>Program</td><td><code>config/program_aliases.csv</code>: lower/trimmed variant → program lineage (SE, DS, CYB, UX). Version chosen by event date.</td><td>Covers <code>SE</code>, <code>Software Eng</code>, <code>CYBER</code>, <code>UI/UX</code>… An unmapped value is quarantined and alerted, so new spellings never slip through.</td></tr>
+  <tr><td>Channel</td><td><code>config/channel_aliases.csv</code>: 20 source spellings plus "Google Ads" → 9 channels.</td><td>A single alias table is used for both leads and campaigns.</td></tr>
+  <tr><td>Campaign</td><td>Parser for 3 formats → (channel, program, month). Missing year → the latest month in the spend window that is ≤ the lead's created month. Offline names → unpaid campaign. Blank or <code>N/A</code> → "No campaign – {channel}".</td><td>94% of campaign months equal the lead month and the rest are 1–2 months earlier, which justifies the "latest month ≤ created" rule.</td></tr>
+  <tr><td>Status / type / currency</td><td>trim + case-fold → accepted values. Anything else is quarantined (<code>INVALID_STATUS</code>, …).</td><td>The accepted-values data-quality check enforces this.</td></tr>
+  <tr><td>Spend</td><td>Currency from the text: <code>$</code>/<code>USD</code> → USD; <code>Ksh</code>/<code>KSh.</code>/<code>KES</code> → KES; otherwise the currency column; otherwise rejected. Strip separators, convert to a number.</td><td>The currency column is blank on 197 rows, but the symbol always tells you.</td></tr>
+  <tr><td>Money → KES</td><td><code>amount_kes = amount × rate</code> from <code>config/fx_rates.csv</code> (USD 129, KES 1, with validity dates). The rate is stored on each fact row.</td><td>Static rate suggested in README_data and confirmed by round KES values. Validity dates allow dated rates later without changing the schema.</td></tr>
+</table>
+
+<h3>6.2 Identity resolution</h3>
+<ol>
+  <li>Build an identity key per record: the normalised email if present, otherwise <code>phone:+2547…</code>.</li>
+  <li>Link records that share a phone with an emailed record (merges the 62 email-less leads into existing people).</li>
+  <li>Connected groups become one <code>person</code>. The surrogate <code>person_key</code> is stable across runs because it is looked up in <code>dim_person</code> by <code>person_hash</code> (HMAC of the identity key, Section 12).</li>
+  <li>Applications resolve through <code>lead_id</code> first, then email. Payments resolve through <code>application_id</code> first, then email.</li>
+</ol>
+
+<h3>6.3 Duplicates, quarantine and reason codes</h3>
+<table>
+  <thead><tr><th style="width:24%">Reason code</th><th style="width:16%">Action</th><th>Applies to</th></tr></thead>
+  <tr><td><code>DUPLICATE_TXN</code></td><td>Merged, copy logged</td><td>Exact repeats of a <code>transaction_id</code> (284 rows)</td></tr>
+  <tr><td><code>CONFLICTING_TXN</code></td><td>Quarantined, <span class="pill crit">critical</span></td><td>Same <code>transaction_id</code> with a different amount, date or type (0 today)</td></tr>
+  <tr><td><code>UNKNOWN_STUDENT</code></td><td>Quarantined</td><td>Payment with no matching application, lead or email (180 rows, 11.7M KES)</td></tr>
+  <tr><td><code>DUPLICATE_LEAD</code></td><td>Loaded, flagged</td><td>Repeat lead records for one person (kept in <code>fact_lead</code> with <code>is_first_touch</code> and <code>is_latest</code> flags)</td></tr>
+  <tr><td><code>FUTURE_DATE</code></td><td>Loaded, field NULL</td><td>20 application dates</td></tr>
+  <tr><td><code>NEGATIVE_DURATION</code></td><td>Loaded, excluded from Q4</td><td>7 people</td></tr>
+  <tr><td><code>UNMAPPED_PROGRAM</code> / <code>UNMAPPED_CAMPAIGN</code> / <code>INVALID_STATUS</code> / <code>BAD_DATE</code> / <code>BAD_AMOUNT</code></td><td>Quarantined</td><td>0 today. These guard against new problems in future files.</td></tr>
+</table>
+<p><code>ops.rejects</code> stores <code>run_id, source_file, source_row_num, reason_code, severity, details (jsonb), raw_record (jsonb)</code>. The reconciliation check verifies: <b>source rows = loaded + merged duplicates + quarantined</b>, for every file.</p>
+
+<div class="decision"><div class="hd">Decision 6.3: Never "fix" a value by guessing. Keep the row, NULL the bad field, log it.</div><div class="bd">
+<p><span class="lbl">Why</span>Shifting the 20 future application dates back a year looks plausible, but one of them (2027-12-16) is two years out, so any correction is a guess. NULLing the date keeps the application in the funnel counts (status and intake are reliable) and leaves it out of time-based metrics only. An analyst can review the logged issue.</p>
+<p><span class="lbl">Rejected</span><b>Dropping the row:</b> undercounts applications. <b>Auto-correcting:</b> creates figures nobody can defend.</p>
+</div></div>
+
+<div class="decision"><div class="hd">Decision 6.4: Missing campaign months are left missing, not filled with zero</div><div class="bd">
+<p><span class="lbl">Why</span>A missing row in a marketing sheet most likely means "not recorded", not "spent nothing". Inserting zeros would show those months with impossibly low CPL. The marketing view marks months with incomplete spend data, and a data-quality warning lists the 15 gaps. Moringa asked us to proceed with our own assumptions (C-1, Section 13).</p>
+<p><span class="lbl">Rejected</span><b>Zero-fill:</b> flatters CPL. <b>Interpolation:</b> invents spend data.</p>
+</div></div>
+
+<!-- ============ 7 ============ -->
+<h2>7. Warehouse design (star schema)</h2>
+<div class="star">
+  <div class="col">
+    <div class="ent"><div class="t">dim_date</div><div class="c">date_key PK (yyyymmdd)<br>date, year, quarter<br>month_start, iso_week<br>day_of_week, is_weekend</div></div>
+    <div class="ent"><div class="t">dim_person</div><div class="c">person_key PK<br>person_hash UQ (HMAC)<br>identity_basis (email|phone)<br>first_lead_date, latest_program<br>is_erased</div><div class="g">No names, emails or phones (see pii)</div></div>
+    <div class="ent"><div class="t">dim_intake</div><div class="c">intake_key PK<br>intake_code UQ ('2026-05')<br>start_date, lead_cutoff_date</div></div>
+  </div>
+  <div class="col">
+    <div class="ent fact"><div class="t">fact_lead</div><div class="c">lead_id PK (natural)<br>person_key, program_key, campaign_key<br>intake_key, created_date_key<br>updated_at, is_first_touch, is_latest</div><div class="g">Grain: one row per source lead record</div></div>
+    <div class="ent fact"><div class="t">fact_application</div><div class="c">application_id PK (natural)<br>person_key, program_key, intake_key<br>lead_id (nullable), channel via person<br>status CHECK(5 values), is_admitted<br>applied_date_key NULL, decision_date_key<br>expected_fee_kes</div><div class="g">Grain: one row per application</div></div>
+    <div class="ent fact"><div class="t">fact_payment</div><div class="c">transaction_id PK (natural)<br>application_id FK, person_key<br>intake_key, program_key, payment_date_key<br>payment_type CHECK(payment|refund)<br>amount_orig, currency, fx_rate, amount_kes</div><div class="g">Grain: one row per unique transaction; refunds negative</div></div>
+    <div class="ent fact"><div class="t">fact_campaign_spend</div><div class="c">campaign_key + month_key PK<br>spend_orig, currency, fx_rate, spend_kes</div><div class="g">Grain: one row per campaign per month</div></div>
+  </div>
+  <div class="col">
+    <div class="ent"><div class="t">dim_program (SCD 2)</div><div class="c">program_key PK<br>program_code (lineage: SE, DS…)<br>program_name, fee_kes<br>valid_from, valid_to, is_current<br>EXCLUDE overlapping ranges</div></div>
+    <div class="ent"><div class="t">dim_campaign</div><div class="c">campaign_key PK<br>campaign_name UQ, channel<br>channel_type (paid|unpaid)<br>program_code (nullable: brand)</div><div class="g">Includes "No campaign – {channel}" and "Unknown" members</div></div>
+    <div class="ent ops"><div class="t">ops / pii (outside the star)</div><div class="c">ops.pipeline_run, ops.step_log<br>ops.rejects, ops.dq_result, ops.alert<br>ops.erasure_suppression<br>pii.person_contact (restricted)</div></div>
+  </div>
+</div>
+<p class="small">Every fact has foreign keys to <code>dim_date</code>, <code>dim_person</code>, <code>dim_program</code>, <code>dim_intake</code> and (leads/spend) <code>dim_campaign</code>. <code>docs/data_model.md</code> will contain the same diagram in Mermaid.</p>
+
+<div class="decision"><div class="hd">Decision 7.1: One fact table per business process, with conformed dimensions</div><div class="bd">
+<p><span class="lbl">Why</span>Leads, applications, payments and spend happen at different times with different grains. Combining them into one wide "student" table would mix grains and double-count money. Shared (conformed) dimensions let the funnel cut every stage by the same intake, program and channel. This is what the brief asks for.</p>
+<p><span class="lbl">Accumulating snapshot</span>Q4 could be modelled as an accumulating-snapshot fact (one row per person with milestone dates). Here it is a <b>materialised view</b> (<code>mart_person_journey</code>) built from the three facts, because it is fully derivable and avoids a fourth load path. It can be promoted to a table if it gets slow.</p>
+</div></div>
+
+<div class="decision"><div class="hd">Decision 7.2: Program as a Type 2 slowly changing dimension, version selected by event date</div><div class="bd">
+<p><span class="lbl">Why</span>The rename on 2026-03-01 changed both the <i>name</i> and the <i>fee</i>. Type 2 keeps both versions (SE 200,000 until 2026-02-28; Full-Stack SE 210,000 from 2026-03-01) under one <code>program_code</code> lineage. That supports both requirements: funnel reports group by lineage and show the current name, while revenue uses the fee that applied on the intake start date. A Postgres <code>EXCLUDE USING gist</code> constraint prevents overlapping validity ranges.</p>
+<p><span class="lbl">Rejected</span><b>Type 1 (overwrite):</b> loses the old fee, so expected fees for the 2026-01 intake would be wrong. <b>Two separate programs:</b> breaks the funnel trend, and README_data explicitly asks for one lineage.</p>
+</div></div>
+
+<h3>Keys, constraints and naming conventions</h3>
+<ul>
+  <li><b>Natural keys</b> from the source (<code>lead_id</code>, <code>application_id</code>, <code>transaction_id</code>) are the fact primary keys. They are the upsert targets that make loads idempotent. Dimensions use integer surrogate keys plus a unique natural or business key.</li>
+  <li>Constraints: <code>NOT NULL</code> on keys, <code>CHECK</code> on statuses, payment types and currencies, <code>CHECK (amount_kes &lt; 0) = (payment_type = 'refund')</code>, and FKs to all dimensions. NULL date keys are allowed only where Decision 6.3 applies.</li>
+  <li>Indexes: every fact FK column; <code>(intake_key, program_key)</code> composites on the facts used by funnel and revenue; a BRIN index on payment date (append-only, ordered by time).</li>
+  <li>Naming: <code>snake_case</code>; <code>dim_</code>, <code>fact_</code> and <code>mart_</code> prefixes; <code>_key</code> for surrogate keys, <code>_id</code> for source IDs, <code>_kes</code> for money in KES, <code>_date</code> for dates, <code>_at</code> for timestamps, <code>is_</code> for booleans.</li>
+</ul>
+
+<!-- ============ 8 ============ -->
+<h2>8. Pipeline design</h2>
+<pre>src/pipeline/
+  config.py          settings from env + config/pipeline.yaml (no hard-coded paths or credentials)
+  extract.py         file → raw.* (append, file hash, row numbers)
+  transform/         normalise.py, identity.py, campaigns.py, currency.py, rejects.py  (pure functions)
+  load.py            staging → dw (dimension merge, SCD2, fact upsert), refresh marts
+  quality.py         pandera schemas + SQL checks → ops.dq_result
+  alerts.py          Slack webhook (stub if unset) + ops.alert
+  logging_utils.py   structlog JSON: run_id, step, rows_in/out/rejected, duration_ms
+  flows/weekly.py    Prefect flow: extract → transform → load → checks → refresh → notify
+  cli.py             moringa-pipeline run [--as-of DATE] [--full-refresh] [--source-dir PATH]</pre>
+
+<h3>Run sequence</h3>
+<ol>
+  <li><b>Start run:</b> insert into <code>ops.pipeline_run</code> (run_id UUID, started_at, as_of_date, status = running).</li>
+  <li><b>Extract:</b> for each configured file, compute a SHA-256 hash. If <code>(file_name, hash)</code> was already loaded successfully, skip it. Otherwise copy it into <code>raw.&lt;file&gt;</code> as text columns with lineage columns.</li>
+  <li><b>Transform:</b> read the newest raw batch per file, apply Section 6, validate with pandera, and write <code>staging.*</code> (replaced each run) plus <code>ops.rejects</code>.</li>
+  <li><b>Load (one transaction):</b> merge dimensions (SCD2 for program), then upsert facts with <code>INSERT … ON CONFLICT (natural_key) DO UPDATE … WHERE (row) IS DISTINCT FROM (excluded)</code>.</li>
+  <li><b>Check:</b> run SQL data-quality checks. Any critical failure rolls back the load transaction, marks the run failed and alerts. The last good data stays visible on the dashboard.</li>
+  <li><b>Publish:</b> <code>REFRESH MATERIALIZED VIEW CONCURRENTLY</code> on the marts. Mark the run succeeded with row counts. The web cache is keyed by run_id, so it clears itself.</li>
+</ol>
+
+<div class="decision"><div class="hd">Decision 8.1: Idempotency through natural-key upserts and file hashing; incremental loads through the same path</div><div class="bd">
+<p><span class="lbl">Why</span>Running twice on the same input gives the same warehouse state: the second run either skips files whose hash it has seen or upserts identical values, which the <code>IS DISTINCT FROM</code> guard turns into no-ops. A new file containing only new or changed rows goes through exactly the same path (insert new keys, update changed ones), so incremental and full loads share one code path to test. Raw keeps every file version for audit and replay.</p>
+<p><span class="lbl">Known limit</span>Rows <i>deleted</i> at source aren't removed (the extracts don't record deletions). Deletion happens only through the erasure process (Section 12). This is documented as a limitation.</p>
+<p><span class="lbl">Rejected</span><b>Truncate and reload everything:</b> simpler, but doesn't show incremental capability and would lose quarantine history. <b>Change-data-capture on <code>updated_at</code>:</b> only leads have that column.</p>
+</div></div>
+
+<div class="decision"><div class="hd">Decision 8.2: Load inside one transaction; publish only after the checks pass</div><div class="bd">
+<p><span class="lbl">Why</span>Leadership must never see a half-loaded or failed run. Loading dimensions, facts and checks inside one transaction, then refreshing the marts, means the dashboard shows either the previous good state or the new good state. At this data size a single transaction is cheap.</p>
+</div></div>
+
+<!-- ============ 9 ============ -->
+<h2>9. Data quality, alerting and orchestration</h2>
+<table>
+  <thead><tr><th style="width:24%">Check (required by brief)</th><th style="width:48%">Implementation</th><th>Severity</th></tr></thead>
+  <tr><td>Not-null and unique keys</td><td>pandera on staging; database primary keys and unique constraints in dw</td><td><span class="pill crit">critical</span></td></tr>
+  <tr><td>Referential integrity</td><td>SQL: no fact rows with a missing dimension key (FKs enforce it; the check reports counts per table)</td><td><span class="pill crit">critical</span></td></tr>
+  <tr><td>Accepted values</td><td>Status ∈ 5 values; payment type ∈ {payment, refund}; currency ∈ fx table</td><td><span class="pill crit">critical</span></td></tr>
+  <tr><td>Row-count reconciliation</td><td>Per file: source rows = loaded + merged duplicates + quarantined. Money: raw KES = reported + duplicates + unattributed</td><td><span class="pill crit">critical</span></td></tr>
+  <tr><td>Freshness</td><td>The newest payment or lead date in the source is no more than 7 days before <code>as_of</code>; and the last successful run was within 8 days (checked by the dashboard)</td><td><span class="pill warn">warning</span> → critical after 14 days</td></tr>
+  <tr><td>Business sanity (extra)</td><td>Reject rate per file &lt; 5%; no outstanding fee below 0; Enrolled ⇒ has a payment; campaign months missing</td><td><span class="pill warn">warning</span></td></tr>
+</table>
+<p><b>How a failure surfaces (three ways):</b> (1) the run raises an error so Prefect marks it failed and retries according to policy; (2) the <code>on_failure</code> hook posts to <code>SLACK_WEBHOOK_URL</code>, or writes to <code>ops.alert</code> and the log if no webhook is set; (3) the dashboard header turns red ("Last refresh failed: showing data from &lt;date&gt;"), read from <code>ops.pipeline_run</code>.</p>
+
+<div class="decision"><div class="hd">Decision 9.1: Prefect weekly flow, Monday 05:00 Africa/Nairobi, with per-step retries</div><div class="bd">
+<p><span class="lbl">Why (README text)</span>Prefect runs the pipeline as plain Python with built-in retries, schedules and failure hooks, and without the scheduler, webserver and metadata database Airflow needs. Monday 05:00 has fresh numbers ready before the Monday meeting the analyst currently prepares for. Retries cover temporary problems (database not ready, file still being written). Deterministic failures such as data-quality checks are not retried, because retrying can't fix them.</p>
+<p><span class="lbl">Retry policy</span>extract: 3 × 5 min · load: 2 × 2 min · checks: 0 · notify: 3 × 30 s.</p>
+</div></div>
+
+<h3>Backfilling 12 months safely (README paragraph)</h3>
+<p>Pause the schedule and run the flow once per month, oldest first, with <code>--as-of</code> set to each month end. Each run is idempotent, so a failed month can be re-run without cleanup. Backfill into a staging copy of the database (or behind a <code>backfill_</code> schema prefix). Compare the reconciliation and data-quality reports month by month against Finance totals, and switch over only after sign-off. Refresh the marts once at the end rather than per month, and only then resume the schedule. The raw layer keeps every input file, so any month can be replayed later.</p>
+
+<!-- ============ 10 ============ -->
+<h2>10. Performance at 1M+ rows (Task 1.3)</h2>
+<ul>
+  <li><b>Scaling data:</b> <code>scripts/generate_scale_data.py</code> builds a reproducible (fixed random seed) synthetic set of at least 1M lead records, with applications and payments in the same proportions, into a separate <code>perf</code> database. Production data is never altered. Volume is generated by the script, not stored in Git.</li>
+  <li><b>Likely slowest query:</b> Q4 (journey percentiles) or Q1 (the person-level funnel), because both group people by first-touch over the whole of <code>fact_lead</code>, then join applications and payments. The choice will be confirmed by measuring all five queries, not assumed.</li>
+  <li><b>Tuning plan:</b> measure (<code>EXPLAIN (ANALYZE, BUFFERS)</code>) → add composite and covering indexes on the join and group keys → if still slow, move person-level first-touch into a pre-aggregated materialised view (<code>mart_funnel</code> at intake × program × channel × month grain) with a unique index for <code>REFRESH … CONCURRENTLY</code>.</li>
+</ul>
+<div class="decision"><div class="hd">Decision 10.1: Materialised views plus targeted indexes; no partitioning yet</div><div class="bd">
+<p><span class="lbl">Trade-offs</span><b>Write cost:</b> each index slows every upsert a little; this is fine for a weekly batch. <b>Storage:</b> the marts are tiny (thousands of rows) compared with the facts. <b>Refresh:</b> once per run, at the end, using CONCURRENTLY so readers are never blocked. <b>Staleness:</b> the marts are exactly as fresh as the last successful run, which is the business's own weekly cadence, and the dashboard shows the refresh time.</p>
+<p><span class="lbl">Rejected</span><b>Partitioning:</b> at 1M rows the table and its indexes fit in memory, and partitioning adds maintenance and planning overhead. It becomes worthwhile around 100M+ rows or when old data needs dropping by date. Documented as the next step.</p>
+</div></div>
+
+<!-- ============ 11 ============ -->
+<h2>11. Dashboard design</h2>
+<div class="two">
+<div>
+<div class="mock">
+  <div class="bar"><span><b>Moringa Admissions &amp; Revenue</b></span><span>Data last refreshed: Mon 23 Nov 05:04 · <span style="color:#8ce99a">● Pipeline OK</span></span></div>
+  <div class="filters"><span>Intake ▾</span><span>Program ▾</span><span>Date range ▾</span><span>Channel ▾</span></div>
+  <div class="tabs"><span class="on">Admissions funnel</span><span>Marketing efficiency</span><span>Revenue 🔒 finance</span></div>
+  <div class="grid">
+    <div>Funnel bar: Leads → Applications → Admitted → Paid (count + step %)</div>
+    <div>Conversion by channel (grouped bars)</div>
+    <div>Funnel table by intake × program</div>
+    <div>Days to apply / to pay: median and P90 by program</div>
+  </div>
+</div>
+</div>
+<div>
+<table>
+  <thead><tr><th>View</th><th>Charts (fit to question)</th></tr></thead>
+  <tr><td><b>Admissions funnel</b> (Q1, Q4)</td><td>Horizontal funnel bars with counts and step %; grouped bars of conversion by channel; journey panel with median and P90 days.</td></tr>
+  <tr><td><b>Marketing efficiency</b> (Q2)</td><td>Bar: CPL and cost per enrolled student by channel (KES). Line: monthly CPL with 3-month rolling average. Months with incomplete spend data are marked.</td></tr>
+  <tr><td><b>Revenue</b> (Q3)</td><td>Stacked bars per intake: collected vs outstanding (KES). KPI tiles: collected, outstanding, refunds, unattributed. Reconciliation table.</td></tr>
+</table>
+</div>
+</div>
+
+<div class="decision"><div class="hd">Decision 11.1: Dash mounted inside a Flask app factory; all SQL in a data-access layer; caching by run</div><div class="bd">
+<p><span class="lbl">Structure</span><code>create_app()</code> builds Flask (login, health check, routes), then mounts Dash at <code>/dashboard/</code> with <code>server=app</code>. Callbacks call named functions in <code>webapp/data_access.py</code> (e.g. <code>get_funnel(filters)</code>), which run parameterised SQL against <code>mart_*</code> views only. Shared filters live in a <code>dcc.Store</code> that every view reads.</p>
+<p><span class="lbl">Speed (&lt;2 s)</span>Marts are pre-aggregated to thousands of rows, so queries take milliseconds even with 1M-row facts. Flask-Caching memoises results keyed by (function, filters, latest run_id), so a new run naturally invalidates the cache. Charts use <code>dcc.Loading</code> for loading states. Empty results show a clear "No data for these filters" message instead of blank axes.</p>
+<p><span class="lbl">Chart rules</span>Every chart has a title that states the question, labelled axes with units (KES, %, days), sorted categories, and no 3D, pie-for-many or decorative types.</p>
+</div></div>
+
+<div class="decision"><div class="hd">Decision 11.2: Flask-Login with roles; finance access enforced in both the app and the database</div><div class="bd">
+<p><span class="lbl">How</span>Users have a role: <code>viewer</code>, <code>finance</code> or <code>admin</code>. The Revenue tab and its callbacks check <code>current_user.role</code> on the server; hiding the tab alone isn't enough. The app connects with a database role that matches: <code>bi_viewer</code> can't read revenue marts, <code>bi_finance</code> can. A login is required on all routes. For SSO, the login view is the single hook point: replace it with an OIDC callback (e.g. Authlib with Google or Microsoft Entra) that maps identity-provider groups to roles.</p>
+</div></div>
+
+<!-- ============ 12 ============ -->
+<h2>12. Deployment, security and governance</h2>
+<h3>Delivery</h3>
+<ul>
+  <li><b>docker-compose.yml:</b> <code>db</code> (postgres:16, healthcheck) → <code>migrate</code> (applies numbered SQL files in <code>sql/ddl/</code>, records them in <code>schema_migrations</code>) → <code>pipeline</code> (runs once at start-up so the dashboard has data, then <code>flow.serve()</code> for the schedule) → <code>web</code> (gunicorn). One command: <code>docker compose up --build</code>.</li>
+  <li><b>Configuration:</b> environment variables only, documented in <code>.env.example</code>. <code>.env</code> is git-ignored. Separate database roles for pipeline, viewer, finance and PII admin.</li>
+  <li><b>CI (GitHub Actions, every push):</b> ruff → pytest (unit tests, plus integration tests against a Postgres service container) → <code>docker build</code>.</li>
+  <li><b>Release and rollback:</b> the image is tagged with the git SHA and promoted unchanged dev → staging → prod. Migrations are forward-only and backward-compatible (add first, remove later), so rolling back means redeploying the previous image tag. Data can be rolled back by restoring the pre-run snapshot or re-running the previous raw files.</li>
+</ul>
+
+<h3>Privacy (Kenya Data Protection Act 2019 and ODPC guidance)</h3>
+<table>
+  <thead><tr><th style="width:24%">Principle</th><th>How the design reflects it</th></tr></thead>
+  <tr><td>Data minimisation</td><td>The warehouse and marts hold no names, emails or phones. Only <code>pii.person_contact</code> does. Dashboards are aggregate-only.</td></tr>
+  <tr><td>Purpose limitation</td><td>Contact data is used only for identity resolution and the funnel. It is documented in the data dictionary with a purpose column.</td></tr>
+  <tr><td>Storage limitation</td><td>Retention for raw files (e.g. 24 months) and logs (90 days). Logs never contain personal data: identifiers are logged as person_hash.</td></tr>
+  <tr><td>Integrity and confidentiality</td><td>Database roles, row-level security on revenue, secrets in environment variables, re-identification access logged.</td></tr>
+  <tr><td>Data subject rights (incl. erasure)</td><td>Erasure runbook and suppression list (below).</td></tr>
+</table>
+
+<div class="decision"><div class="hd">Decision 12.1: Keyed pseudonymisation with HMAC-SHA256 (not a plain hash)</div><div class="bd">
+<p><span class="lbl">Why</span>A plain hash of an email can be reversed by hashing a list of candidate emails. HMAC with a secret key kept outside the database (<code>PII_HMAC_KEY</code>) can't be reversed without the key. The output is still <b>deterministic</b>, so de-duplication and joins work on <code>person_hash</code> exactly as on the raw email. <b>Trade-off:</b> the hash only matches values that were normalised identically, so normalisation must happen before hashing; and rotating the key requires re-hashing everything. Re-identification uses a <code>SECURITY DEFINER</code> function available only to <code>pii_admin</code>, which records who, when and why in <code>ops.pii_access_log</code>.</p>
+</div></div>
+
+<h3>Right-to-erasure runbook (outline for governance.md)</h3>
+<ol>
+  <li><b>Find:</b> normalise the requester's email and phone the same way the pipeline does (catches every case and +tag variant) → HMAC → <code>person_key</code>. That covers leads, applications and payments, including rows without an email, which are linked through phone, <code>lead_id</code> or <code>application_id</code>.</li>
+  <li><b>Act:</b> delete the <code>pii.person_contact</code> row and the matching raw rows. Leads and applications are deleted. Payments are <b>kept but anonymised</b> (person link removed, amount, date and intake kept) because Finance has a legal obligation to keep financial records. The dashboard cache is cleared, and logs already contain no personal data.</li>
+  <li><b>Prevent reload:</b> add the HMAC (not the email) to <code>ops.erasure_suppression</code>. Staging drops matching rows on every future run.</li>
+  <li><b>Prove:</b> an erasure record (request ID, date, row counts per table, HMAC only) plus a query showing zero matches. Backups expire on their normal schedule, and the suppression list stops restored data from coming back.</li>
+</ol>
+
+<!-- ============ 13 ============ -->
+<h2>13. Risks, assumptions and clarifications</h2>
+<h3>Clarifications raised with Moringa</h3>
+<p>As the brief encourages, four questions whose answers change reported numbers were emailed to the Moringa hiring team on 27 November 2026, each with a proposed assumption. <b>Moringa's reply: proceed with my own assumptions.</b> The assumptions below are therefore adopted as design decisions. They will be recorded in the README under <i>Key design decisions</i> and stated in the user guide wherever they affect a metric.</p>
+<table>
+  <thead><tr><th style="width:5%">#</th><th style="width:33%">Question raised</th><th style="width:37%">Assumption adopted (and why)</th><th>Applied in</th></tr></thead>
+  <tr><td>C-1</td><td>Do the 15 missing campaign-months mean zero spend or spend that wasn't recorded?</td><td><b>Not recorded.</b> Left missing rather than set to zero, because zeros would understate cost per lead. Affected months are marked on the Marketing view and listed in a data-quality warning.</td><td>Decision 6.4 · <code>fact_campaign_spend</code> · Marketing view</td></tr>
+  <tr><td>C-2</td><td>Should the 180 payments (about 11.7M KES) with no matching student count towards an intake's revenue?</td><td><b>No.</b> Quarantined as <code>UNKNOWN_STUDENT</code> and shown as a separate "unattributed collections" total, so the overall figure still matches Finance's cash without assigning money to the wrong intake.</td><td>§6.3 · <code>mart_revenue</code> · Revenue view and reconciliation table</td></tr>
+  <tr><td>C-3</td><td>Should outstanding fees cover only Enrolled students, or also Withdrawn or Admitted-unpaid?</td><td><b>Enrolled only</b>, using the fee in effect on the intake start date. Withdrawn students owe nothing; Admitted-unpaid students are not yet billed.</td><td>§5 Expected and Outstanding fees · Decision 7.2</td></tr>
+  <tr><td>C-4</td><td>Which channel gets credit when a person came in several times through different channels (about 450 people)?</td><td><b>First-touch:</b> the channel of their first contact. This matches the "time from first contact" question and what cost per lead measures.</td><td>Decision 5.1 · Marketing view · Funnel by channel</td></tr>
+</table>
+<div class="callout green"><b>If Moringa later prefers a different rule,</b> each assumption lives in one place: C-1 and C-2 in the mart SQL, C-3 in the expected-fee view, and C-4 in the <code>is_first_touch</code> flag. Each can be changed without redesigning the model.</div>
+
+<h3>Other assumptions</h3>
+<ul>
+  <li>1 USD = 129 KES for all dates (README_data, confirmed by round KES values).</li>
+  <li>"Today" = 2026-11-20 for future-date and freshness logic. It is configurable (<code>AS_OF_DATE</code>) rather than hard-coded.</li>
+  <li>A person has at most one application (true in the data: 6,000 applications, 6,000 emails). The model still allows several.</li>
+</ul>
+
+<h3>Risks</h3>
+<table>
+  <thead><tr><th style="width:36%">Risk</th><th>Mitigation</th></tr></thead>
+  <tr><td>Scope (5 parts, 8–12 hours suggested)</td><td>Build in thin vertical slices (Section 14). Optional items are listed as "next" rather than half-built.</td></tr>
+  <tr><td>Campaign parser misses a new format</td><td>Unmatched names are quarantined (<code>UNMAPPED_CAMPAIGN</code>) and alerted, never silently set to Unknown.</td></tr>
+  <tr><td>The metric contract and the SQL drift apart</td><td>Definitions live once, in the mart view SQL comments. The user guide is checked against them, and integration tests assert known figures.</td></tr>
+  <tr><td>Not running on a clean machine</td><td>CI builds the Docker image and runs the integration test. Before submitting, do a final run from a fresh clone.</td></tr>
+</table>
+
+<!-- ============ 14 ============ -->
+<h2>14. Delivery plan and commit strategy</h2>
+<table>
+  <thead><tr><th style="width:5%">#</th><th style="width:30%">Slice</th><th>Done when</th></tr></thead>
+  <tr><td>0</td><td>Scaffold and data</td><td>Repo structure, data committed, this design document</td></tr>
+  <tr><td>1</td><td>DDL and migrations (Part 1.1)</td><td><code>docker compose up db migrate</code> creates all schemas; <code>data_model.md</code> with Mermaid diagram</td></tr>
+  <tr><td>2</td><td>Cleaning functions and unit tests (2.2)</td><td>Each rule in Section 6 has tests built from real problem examples</td></tr>
+  <tr><td>3</td><td>Extract → staging → dw load (2.1)</td><td>A full run loads everything; a second run changes nothing; rejects are populated</td></tr>
+  <tr><td>4</td><td>Data-quality checks, alerts, run log (2.2, 2.3)</td><td>A deliberately broken fixture fails the run loudly and produces an alert</td></tr>
+  <tr><td>5</td><td>Analytical queries and marts (1.2)</td><td>5 queries answered; integration test checks the funnel totals</td></tr>
+  <tr><td>6</td><td>Dashboard (3.1–3.2)</td><td>Three views, filters, refresh banner, login and roles</td></tr>
+  <tr><td>7</td><td>Prefect flow, Docker Compose, CI (2.3, 4.1)</td><td>One-command start; CI green</td></tr>
+  <tr><td>8</td><td>1M-row scaling and tuning (1.3)</td><td><code>performance.md</code> with before/after plans</td></tr>
+  <tr><td>9</td><td>Written documents (3.3, 4.2, 4.3, 5.x, README)</td><td>Every required document present; fresh-clone test passes</td></tr>
+</table>
+<p><b>Commits:</b> small and focused, in Conventional Commits style (<code>feat(transform): normalise plus-addressed emails</code>), each leaving tests green. The history should read as the story of the build, since the brief says it is part of the review.</p>
+
+<!-- ============ 15 ============ -->
+<h2>15. Appendix: brief-to-design traceability</h2>
+<table>
+  <thead><tr><th style="width:14%">Brief item</th><th style="width:44%">Requirement</th><th>Covered in</th></tr></thead>
+  <tr><td>1.1</td><td>Star schema DDL, primary/foreign keys, constraints, indexes, grain comments, SCD2, data_model.md</td><td>§7, Decisions 7.1–7.2</td></tr>
+  <tr><td>1.2</td><td>5 analytical queries with CTEs and window functions</td><td>§5 definitions; Q5 dedup = Decision 5.1 (<code>is_latest</code>)</td></tr>
+  <tr><td>1.3</td><td>1M rows, EXPLAIN ANALYZE, trade-offs</td><td>§10, Decision 10.1</td></tr>
+  <tr><td>2.1</td><td>Package, config, idempotent, incremental, staging, structured logs</td><td>§3, §8, Decisions 8.1–8.2</td></tr>
+  <tr><td>2.2</td><td>Cleaning rules, rejects with reason codes, data-quality checks, fail loudly and alert</td><td>§6, §9</td></tr>
+  <tr><td>2.3</td><td>Schedule, retries, failure surfacing, backfill</td><td>§9, Decision 9.1</td></tr>
+  <tr><td>2.4</td><td>Unit and integration tests, one command</td><td>§14 slices 2–5; <code>make test</code></td></tr>
+  <tr><td>3.1–3.2</td><td>Dash in Flask, data-access layer, 3 views, filters, refresh status, &lt;2 s, states, auth and roles</td><td>§11, Decisions 11.1–11.2</td></tr>
+  <tr><td>3.3</td><td>User guide matching the SQL</td><td>§5 (single source of definitions)</td></tr>
+  <tr><td>4.1</td><td>Docker, compose, .env.example, CI, release and rollback</td><td>§12</td></tr>
+  <tr><td>4.2</td><td>Governance: Kenya DPA, pseudonymisation, finance access, data-quality incident, erasure</td><td>§12, Decision 12.1</td></tr>
+  <tr><td>4.3</td><td>GCP design under 300 words</td><td>Planned: GCS · Cloud SQL Postgres (BigQuery later) · Cloud Run jobs + Scheduler · Cloud Run web · Secret Manager</td></tr>
+  <tr><td>5.1–5.3</td><td>Executive summary, requirements conflict, README</td><td>§2 findings and the 6% analysis feed 5.1 and 5.2</td></tr>
+</table>
+
+</body>
+</html>
