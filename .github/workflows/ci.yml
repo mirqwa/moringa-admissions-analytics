@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: moringa_dw
+          POSTGRES_USER: moringa
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U moringa -d moringa_dw"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: moringa_dw
+      POSTGRES_USER: moringa
+      POSTGRES_PASSWORD: ci-only-password
+      AS_OF_DATE: "2026-11-20"
+      PII_HMAC_KEY: ci-only-key
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: pip install -e ".[dev]"
+
+      - name: Lint
+        run: ruff check src tests
+
+      - name: Test
+        # -rs prints skip reasons, so a silently skipped integration suite is visible.
+        run: pytest -rs
