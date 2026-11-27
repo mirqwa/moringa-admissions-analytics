@@ -1,0 +1,286 @@
+campaign,channel,month,spend,currency
+Facebook - Software Engineering,Facebook,2025-12,"Ksh 50,500",KES
+Facebook - Software Engineering,Facebook,2026-01,"Ksh 49,000",KES
+Facebook - Software Engineering,Facebook,2026-02,"KES 53,000",KES
+Facebook - Software Engineering,Facebook,2026-03,"KES 58,000",KES
+Facebook - Software Engineering,Facebook,2026-04,"KSh. 39,000",KES
+Facebook - Software Engineering,Facebook,2026-05,37500,KES
+Facebook - Software Engineering,Facebook,2026-06,51500,KES
+Facebook - Software Engineering,Facebook,2026-07,"Ksh 33,000",KES
+Facebook - Software Engineering,Facebook,2026-08,46000,KES
+Facebook - Software Engineering,Facebook,2026-09,"Ksh 47,000",
+Facebook - Software Engineering,Facebook,2026-10,"KES 49,000",
+Facebook - Software Engineering,Facebook,2026-11,"Ksh 34,500",
+Facebook - Data Science,Facebook,2025-12,"KES 54,000",KES
+Facebook - Data Science,Facebook,2026-01,43000,KES
+Facebook - Data Science,Facebook,2026-03,"KES 47,000",
+Facebook - Data Science,Facebook,2026-04,"Ksh 48,500",
+Facebook - Data Science,Facebook,2026-05,"Ksh 51,500",
+Facebook - Data Science,Facebook,2026-06,"KSh. 36,500",KES
+Facebook - Data Science,Facebook,2026-07,"Ksh 49,500",
+Facebook - Data Science,Facebook,2026-08,39500,KES
+Facebook - Data Science,Facebook,2026-09,"KES 64,500",
+Facebook - Data Science,Facebook,2026-11,"Ksh 30,500",KES
+Facebook - Cybersecurity,Facebook,2026-01,"KES 23,500",KES
+Facebook - Cybersecurity,Facebook,2026-02,"KES 22,000",KES
+Facebook - Cybersecurity,Facebook,2026-03,"Ksh 43,500",KES
+Facebook - Cybersecurity,Facebook,2026-04,"Ksh 25,500",
+Facebook - Cybersecurity,Facebook,2026-05,"Ksh 22,000",KES
+Facebook - Cybersecurity,Facebook,2026-06,"KES 32,500",
+Facebook - Cybersecurity,Facebook,2026-07,"Ksh 35,000",KES
+Facebook - Cybersecurity,Facebook,2026-08,39500,KES
+Facebook - Cybersecurity,Facebook,2026-09,"KSh. 21,000",KES
+Facebook - Cybersecurity,Facebook,2026-10,"Ksh 28,000",KES
+Facebook - Cybersecurity,Facebook,2026-11,"KES 15,000",
+Facebook - UI/UX Design,Facebook,2025-12,"KSh. 27,000",KES
+Facebook - UI/UX Design,Facebook,2026-01,"KES 35,000",
+Facebook - UI/UX Design,Facebook,2026-02,"Ksh 28,000",
+Facebook - UI/UX Design,Facebook,2026-03,"Ksh 23,000",KES
+Facebook - UI/UX Design,Facebook,2026-04,"Ksh 26,000",KES
+Facebook - UI/UX Design,Facebook,2026-05,"Ksh 26,000",KES
+Facebook - UI/UX Design,Facebook,2026-06,"Ksh 21,000",KES
+Facebook - UI/UX Design,Facebook,2026-07,"KES 37,500",KES
+Facebook - UI/UX Design,Facebook,2026-08,20000,KES
+Facebook - UI/UX Design,Facebook,2026-09,"KES 26,500",KES
+Facebook - UI/UX Design,Facebook,2026-10,"KES 25,000",
+Facebook - UI/UX Design,Facebook,2026-11,"Ksh 17,500",
+Facebook - Brand Awareness,Facebook,2025-12,32500,KES
+Facebook - Brand Awareness,Facebook,2026-01,"KSh. 55,500",KES
+Facebook - Brand Awareness,Facebook,2026-02,"KSh. 29,500",KES
+Facebook - Brand Awareness,Facebook,2026-03,"Ksh 37,000",
+Facebook - Brand Awareness,Facebook,2026-04,"KES 46,000",KES
+Facebook - Brand Awareness,Facebook,2026-05,"KSh. 37,500",KES
+Facebook - Brand Awareness,Facebook,2026-06,"KES 42,500",KES
+Facebook - Brand Awareness,Facebook,2026-07,"Ksh 40,500",KES
+Facebook - Brand Awareness,Facebook,2026-08,"KES 27,000",
+Facebook - Brand Awareness,Facebook,2026-09,"KES 33,500",KES
+Facebook - Brand Awareness,Facebook,2026-10,"Ksh 35,000",
+Facebook - Brand Awareness,Facebook,2026-11,"KSh. 21,500",KES
+Instagram - Software Engineering,Instagram,2025-12,"KES 23,000",
+Instagram - Software Engineering,Instagram,2026-01,"KES 35,500",
+Instagram - Software Engineering,Instagram,2026-03,"KSh. 21,500",KES
+Instagram - Software Engineering,Instagram,2026-04,"KSh. 29,000",KES
+Instagram - Software Engineering,Instagram,2026-05,"KES 38,500",KES
+Instagram - Software Engineering,Instagram,2026-06,"KES 23,000",
+Instagram - Software Engineering,Instagram,2026-07,37000,KES
+Instagram - Software Engineering,Instagram,2026-08,"KES 33,000",KES
+Instagram - Software Engineering,Instagram,2026-09,30500,KES
+Instagram - Software Engineering,Instagram,2026-10,34500,KES
+Instagram - Software Engineering,Instagram,2026-11,"KSh. 18,000",KES
+Instagram - Data Science,Instagram,2025-12,"KES 21,000",
+Instagram - Data Science,Instagram,2026-01,34500,KES
+Instagram - Data Science,Instagram,2026-02,"KSh. 26,500",KES
+Instagram - Data Science,Instagram,2026-03,"Ksh 45,500",
+Instagram - Data Science,Instagram,2026-04,45500,KES
+Instagram - Data Science,Instagram,2026-05,"KES 42,500",KES
+Instagram - Data Science,Instagram,2026-06,"KSh. 24,500",KES
+Instagram - Data Science,Instagram,2026-07,"Ksh 25,500",KES
+Instagram - Data Science,Instagram,2026-09,28500,KES
+Instagram - Data Science,Instagram,2026-10,33500,KES
+Instagram - Data Science,Instagram,2026-11,"KSh. 17,000",KES
+Instagram - Cybersecurity,Instagram,2025-12,18000,KES
+Instagram - Cybersecurity,Instagram,2026-02,"KES 17,000",KES
+Instagram - Cybersecurity,Instagram,2026-03,"Ksh 21,000",KES
+Instagram - Cybersecurity,Instagram,2026-04,"KES 21,500",KES
+Instagram - Cybersecurity,Instagram,2026-05,"KES 19,500",
+Instagram - Cybersecurity,Instagram,2026-06,"KES 23,500",
+Instagram - Cybersecurity,Instagram,2026-07,"KSh. 16,500",KES
+Instagram - Cybersecurity,Instagram,2026-09,15000,KES
+Instagram - Cybersecurity,Instagram,2026-10,"KES 20,500",KES
+Instagram - Cybersecurity,Instagram,2026-11,"Ksh 15,000",KES
+Instagram - UI/UX Design,Instagram,2025-12,"Ksh 15,000",KES
+Instagram - UI/UX Design,Instagram,2026-01,"KES 16,000",KES
+Instagram - UI/UX Design,Instagram,2026-02,"KSh. 15,000",KES
+Instagram - UI/UX Design,Instagram,2026-03,"KES 20,500",KES
+Instagram - UI/UX Design,Instagram,2026-04,"Ksh 16,000",
+Instagram - UI/UX Design,Instagram,2026-05,"KES 28,000",KES
+Instagram - UI/UX Design,Instagram,2026-06,"KES 20,500",KES
+Instagram - UI/UX Design,Instagram,2026-07,"KES 26,500",
+Instagram - UI/UX Design,Instagram,2026-08,"Ksh 18,000",
+Instagram - UI/UX Design,Instagram,2026-09,"KES 21,000",KES
+Instagram - UI/UX Design,Instagram,2026-10,"KES 24,000",
+Instagram - UI/UX Design,Instagram,2026-11,"Ksh 23,000",KES
+Instagram - Brand Awareness,Instagram,2025-12,"Ksh 26,000",
+Instagram - Brand Awareness,Instagram,2026-01,"KSh. 18,000",KES
+Instagram - Brand Awareness,Instagram,2026-02,"KSh. 27,500",KES
+Instagram - Brand Awareness,Instagram,2026-03,"KES 20,000",KES
+Instagram - Brand Awareness,Instagram,2026-04,"KES 35,000",KES
+Instagram - Brand Awareness,Instagram,2026-05,"KES 21,000",
+Instagram - Brand Awareness,Instagram,2026-06,"KES 24,000",
+Instagram - Brand Awareness,Instagram,2026-07,"KES 19,000",
+Instagram - Brand Awareness,Instagram,2026-08,"Ksh 22,000",KES
+Instagram - Brand Awareness,Instagram,2026-09,22500,KES
+Instagram - Brand Awareness,Instagram,2026-10,32500,KES
+Instagram - Brand Awareness,Instagram,2026-11,"Ksh 24,000",
+Google - Software Engineering,Google Ads,2025-12,"KSh. 58,000",KES
+Google - Software Engineering,Google Ads,2026-01,$635,
+Google - Software Engineering,Google Ads,2026-02,"Ksh 32,000",KES
+Google - Software Engineering,Google Ads,2026-03,"Ksh 68,000",KES
+Google - Software Engineering,Google Ads,2026-04,"Ksh 64,500",
+Google - Software Engineering,Google Ads,2026-05,$300,USD
+Google - Software Engineering,Google Ads,2026-06,USD 375,USD
+Google - Software Engineering,Google Ads,2026-07,$405,
+Google - Software Engineering,Google Ads,2026-08,"KES 46,000",
+Google - Software Engineering,Google Ads,2026-09,USD 390,USD
+Google - Software Engineering,Google Ads,2026-10,47500,KES
+Google - Software Engineering,Google Ads,2026-11,$285,USD
+Google - Data Science,Google Ads,2025-12,$530,USD
+Google - Data Science,Google Ads,2026-01,$505,USD
+Google - Data Science,Google Ads,2026-02,$560,
+Google - Data Science,Google Ads,2026-03,$350,USD
+Google - Data Science,Google Ads,2026-04,"KSh. 70,500",KES
+Google - Data Science,Google Ads,2026-05,"KSh. 47,500",KES
+Google - Data Science,Google Ads,2026-06,$560,USD
+Google - Data Science,Google Ads,2026-07,$605,USD
+Google - Data Science,Google Ads,2026-08,USD 420,USD
+Google - Data Science,Google Ads,2026-09,$350,USD
+Google - Data Science,Google Ads,2026-10,"KSh. 56,000",KES
+Google - Data Science,Google Ads,2026-11,USD 265,USD
+Google - Cybersecurity,Google Ads,2025-12,"KSh. 27,000",KES
+Google - Cybersecurity,Google Ads,2026-01,USD 270,USD
+Google - Cybersecurity,Google Ads,2026-02,USD 320,USD
+Google - Cybersecurity,Google Ads,2026-03,USD 275,USD
+Google - Cybersecurity,Google Ads,2026-04,$250,USD
+Google - Cybersecurity,Google Ads,2026-05,$330,USD
+Google - Cybersecurity,Google Ads,2026-06,$435,USD
+Google - Cybersecurity,Google Ads,2026-07,$300,
+Google - Cybersecurity,Google Ads,2026-08,"KSh. 29,500",KES
+Google - Cybersecurity,Google Ads,2026-09,$235,USD
+Google - Cybersecurity,Google Ads,2026-10,"KES 41,500",KES
+Google - Cybersecurity,Google Ads,2026-11,"Ksh 19,500",
+Google - UI/UX Design,Google Ads,2025-12,"Ksh 39,000",
+Google - UI/UX Design,Google Ads,2026-02,$295,USD
+Google - UI/UX Design,Google Ads,2026-03,25000,KES
+Google - UI/UX Design,Google Ads,2026-04,$335,USD
+Google - UI/UX Design,Google Ads,2026-06,USD 220,USD
+Google - UI/UX Design,Google Ads,2026-07,39500,KES
+Google - UI/UX Design,Google Ads,2026-09,$255,
+Google - UI/UX Design,Google Ads,2026-10,$215,USD
+Google - UI/UX Design,Google Ads,2026-11,$115,USD
+Google - Brand Awareness,Google Ads,2025-12,"KSh. 38,500",KES
+Google - Brand Awareness,Google Ads,2026-01,"KES 62,000",KES
+Google - Brand Awareness,Google Ads,2026-02,"KES 42,000",KES
+Google - Brand Awareness,Google Ads,2026-03,"Ksh 53,500",KES
+Google - Brand Awareness,Google Ads,2026-04,USD 420,USD
+Google - Brand Awareness,Google Ads,2026-05,$320,USD
+Google - Brand Awareness,Google Ads,2026-06,"Ksh 35,500",
+Google - Brand Awareness,Google Ads,2026-07,USD 315,USD
+Google - Brand Awareness,Google Ads,2026-08,54500,KES
+Google - Brand Awareness,Google Ads,2026-09,"KES 50,000",
+Google - Brand Awareness,Google Ads,2026-10,"KES 60,000",KES
+LinkedIn - Software Engineering,LinkedIn,2025-12,"KES 59,000",KES
+LinkedIn - Software Engineering,LinkedIn,2026-01,USD 280,USD
+LinkedIn - Software Engineering,LinkedIn,2026-02,"KSh. 40,000",KES
+LinkedIn - Software Engineering,LinkedIn,2026-03,35000,KES
+LinkedIn - Software Engineering,LinkedIn,2026-04,USD 255,USD
+LinkedIn - Software Engineering,LinkedIn,2026-05,USD 245,USD
+LinkedIn - Software Engineering,LinkedIn,2026-06,USD 265,USD
+LinkedIn - Software Engineering,LinkedIn,2026-07,"Ksh 38,000",KES
+LinkedIn - Software Engineering,LinkedIn,2026-08,$470,USD
+LinkedIn - Software Engineering,LinkedIn,2026-10,48000,KES
+LinkedIn - Software Engineering,LinkedIn,2026-11,"KES 30,000",KES
+LinkedIn - Data Science,LinkedIn,2025-12,USD 340,USD
+LinkedIn - Data Science,LinkedIn,2026-01,"KSh. 50,000",KES
+LinkedIn - Data Science,LinkedIn,2026-02,$355,USD
+LinkedIn - Data Science,LinkedIn,2026-04,$200,USD
+LinkedIn - Data Science,LinkedIn,2026-05,"KSh. 27,500",KES
+LinkedIn - Data Science,LinkedIn,2026-06,45500,KES
+LinkedIn - Data Science,LinkedIn,2026-07,USD 430,USD
+LinkedIn - Data Science,LinkedIn,2026-08,$410,
+LinkedIn - Data Science,LinkedIn,2026-09,"KES 64,000",KES
+LinkedIn - Data Science,LinkedIn,2026-10,"Ksh 44,000",
+LinkedIn - Data Science,LinkedIn,2026-11,22000,KES
+LinkedIn - Cybersecurity,LinkedIn,2025-12,$115,USD
+LinkedIn - Cybersecurity,LinkedIn,2026-01,$240,
+LinkedIn - Cybersecurity,LinkedIn,2026-02,"KES 25,500",KES
+LinkedIn - Cybersecurity,LinkedIn,2026-03,"KES 24,000",KES
+LinkedIn - Cybersecurity,LinkedIn,2026-04,USD 210,USD
+LinkedIn - Cybersecurity,LinkedIn,2026-05,"Ksh 20,500",KES
+LinkedIn - Cybersecurity,LinkedIn,2026-06,$335,USD
+LinkedIn - Cybersecurity,LinkedIn,2026-07,$205,USD
+LinkedIn - Cybersecurity,LinkedIn,2026-08,$195,USD
+LinkedIn - Cybersecurity,LinkedIn,2026-09,$225,
+LinkedIn - Cybersecurity,LinkedIn,2026-11,$135,
+LinkedIn - UI/UX Design,LinkedIn,2025-12,"KES 26,000",
+LinkedIn - UI/UX Design,LinkedIn,2026-01,"KES 25,000",KES
+LinkedIn - UI/UX Design,LinkedIn,2026-02,"KSh. 29,000",KES
+LinkedIn - UI/UX Design,LinkedIn,2026-03,"KSh. 28,000",KES
+LinkedIn - UI/UX Design,LinkedIn,2026-04,$145,
+LinkedIn - UI/UX Design,LinkedIn,2026-05,22000,KES
+LinkedIn - UI/UX Design,LinkedIn,2026-06,$250,
+LinkedIn - UI/UX Design,LinkedIn,2026-07,"KES 37,500",KES
+LinkedIn - UI/UX Design,LinkedIn,2026-08,"Ksh 31,000",KES
+LinkedIn - UI/UX Design,LinkedIn,2026-09,USD 235,USD
+LinkedIn - UI/UX Design,LinkedIn,2026-10,"KSh. 28,000",KES
+LinkedIn - UI/UX Design,LinkedIn,2026-11,USD 115,USD
+LinkedIn - Brand Awareness,LinkedIn,2025-12,33000,KES
+LinkedIn - Brand Awareness,LinkedIn,2026-01,"Ksh 57,000",
+LinkedIn - Brand Awareness,LinkedIn,2026-02,USD 145,USD
+LinkedIn - Brand Awareness,LinkedIn,2026-03,"KSh. 36,000",KES
+LinkedIn - Brand Awareness,LinkedIn,2026-04,USD 410,USD
+LinkedIn - Brand Awareness,LinkedIn,2026-05,$150,USD
+LinkedIn - Brand Awareness,LinkedIn,2026-06,"KES 38,500",
+LinkedIn - Brand Awareness,LinkedIn,2026-07,USD 270,USD
+LinkedIn - Brand Awareness,LinkedIn,2026-08,USD 310,USD
+LinkedIn - Brand Awareness,LinkedIn,2026-09,$230,
+LinkedIn - Brand Awareness,LinkedIn,2026-10,"KES 52,000",
+LinkedIn - Brand Awareness,LinkedIn,2026-11,$160,
+TikTok - Software Engineering,TikTok,2025-12,15000,KES
+TikTok - Software Engineering,TikTok,2026-01,"KES 15,000",
+TikTok - Software Engineering,TikTok,2026-02,15000,KES
+TikTok - Software Engineering,TikTok,2026-03,"Ksh 15,000",
+TikTok - Software Engineering,TikTok,2026-04,15000,KES
+TikTok - Software Engineering,TikTok,2026-05,15000,KES
+TikTok - Software Engineering,TikTok,2026-06,"KSh. 15,000",KES
+TikTok - Software Engineering,TikTok,2026-07,"KES 15,000",
+TikTok - Software Engineering,TikTok,2026-08,15000,KES
+TikTok - Software Engineering,TikTok,2026-09,"Ksh 15,000",
+TikTok - Software Engineering,TikTok,2026-10,15000,KES
+TikTok - Software Engineering,TikTok,2026-11,"KES 15,000",KES
+TikTok - Data Science,TikTok,2025-12,"KES 15,000",
+TikTok - Data Science,TikTok,2026-01,"KSh. 15,000",KES
+TikTok - Data Science,TikTok,2026-02,15000,KES
+TikTok - Data Science,TikTok,2026-03,"KES 15,000",
+TikTok - Data Science,TikTok,2026-04,"KES 15,000",
+TikTok - Data Science,TikTok,2026-05,"Ksh 15,000",
+TikTok - Data Science,TikTok,2026-06,"KSh. 15,000",KES
+TikTok - Data Science,TikTok,2026-07,"Ksh 15,000",
+TikTok - Data Science,TikTok,2026-09,"Ksh 15,000",
+TikTok - Data Science,TikTok,2026-10,"KES 15,000",
+TikTok - Data Science,TikTok,2026-11,"KSh. 15,000",KES
+TikTok - Cybersecurity,TikTok,2025-12,"KSh. 15,000",KES
+TikTok - Cybersecurity,TikTok,2026-01,"Ksh 15,000",KES
+TikTok - Cybersecurity,TikTok,2026-02,"KES 15,000",KES
+TikTok - Cybersecurity,TikTok,2026-03,"Ksh 15,000",KES
+TikTok - Cybersecurity,TikTok,2026-04,15000,KES
+TikTok - Cybersecurity,TikTok,2026-05,"Ksh 15,000",KES
+TikTok - Cybersecurity,TikTok,2026-06,"KES 15,000",KES
+TikTok - Cybersecurity,TikTok,2026-07,"Ksh 15,000",KES
+TikTok - Cybersecurity,TikTok,2026-08,"KSh. 15,000",KES
+TikTok - Cybersecurity,TikTok,2026-09,"KES 15,000",
+TikTok - Cybersecurity,TikTok,2026-10,"KES 15,000",
+TikTok - Cybersecurity,TikTok,2026-11,"Ksh 15,000",
+TikTok - UI/UX Design,TikTok,2025-12,15000,KES
+TikTok - UI/UX Design,TikTok,2026-01,"KES 15,000",
+TikTok - UI/UX Design,TikTok,2026-02,"KSh. 15,000",KES
+TikTok - UI/UX Design,TikTok,2026-03,15000,KES
+TikTok - UI/UX Design,TikTok,2026-04,"Ksh 15,000",
+TikTok - UI/UX Design,TikTok,2026-05,"KES 15,000",KES
+TikTok - UI/UX Design,TikTok,2026-06,"Ksh 15,000",
+TikTok - UI/UX Design,TikTok,2026-07,15000,KES
+TikTok - UI/UX Design,TikTok,2026-08,"Ksh 15,000",
+TikTok - UI/UX Design,TikTok,2026-09,"KSh. 15,000",KES
+TikTok - UI/UX Design,TikTok,2026-10,"Ksh 15,000",
+TikTok - UI/UX Design,TikTok,2026-11,"KES 15,000",KES
+TikTok - Brand Awareness,TikTok,2025-12,"KES 15,000",
+TikTok - Brand Awareness,TikTok,2026-01,"KES 15,000",
+TikTok - Brand Awareness,TikTok,2026-02,"KSh. 15,000",KES
+TikTok - Brand Awareness,TikTok,2026-03,"Ksh 15,000",
+TikTok - Brand Awareness,TikTok,2026-04,"KES 15,000",
+TikTok - Brand Awareness,TikTok,2026-05,"KES 15,000",KES
+TikTok - Brand Awareness,TikTok,2026-06,"KES 15,000",
+TikTok - Brand Awareness,TikTok,2026-07,"Ksh 15,000",
+TikTok - Brand Awareness,TikTok,2026-08,"KES 15,000",KES
+TikTok - Brand Awareness,TikTok,2026-09,"KES 15,000",KES
+TikTok - Brand Awareness,TikTok,2026-10,"Ksh 15,000",
+TikTok - Brand Awareness,TikTok,2026-11,"KSh. 15,000",KES
