@@ -1,0 +1,187 @@
+-- q2_marketing_efficiency.sql: median 1076.5 ms of 5 runs [1120.8, 1111.2, 1076.5, 1067.5, 1075.4]
+Subquery Scan on rolling  (cost=127879.91..127964.85 rows=1000 width=220) (actual time=1064.600..1065.042 rows=108 loops=1)
+  Buffers: shared hit=14311 read=5651, temp read=3632 written=3632
+  CTE first_touch
+    ->  Hash Join  (cost=55.11..28234.86 rows=921200 width=44) (actual time=0.283..268.006 rows=920000 loops=1)
+          Hash Cond: (l_1.created_date_key = d_2.date_key)
+          Buffers: shared hit=11862 read=1462
+          ->  Hash Join  (cost=21.48..25773.72 rows=921200 width=44) (actual time=0.044..176.671 rows=920000 loops=1)
+                Hash Cond: (l_1.campaign_key = c_1.campaign_key)
+                Buffers: shared hit=11853 read=1462
+                ->  Seq Scan on fact_lead l_1  (cost=0.00..23314.00 rows=921200 width=16) (actual time=0.008..83.607 rows=920000 loops=1)
+                      Filter: is_first_touch
+                      Rows Removed by Filter: 80000
+                      Buffers: shared hit=11852 read=1462
+                ->  Hash  (cost=15.10..15.10 rows=510 width=36) (actual time=0.017..0.017 rows=35 loops=1)
+                      Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                      Buffers: shared hit=1
+                      ->  Seq Scan on dim_campaign c_1  (cost=0.00..15.10 rows=510 width=36) (actual time=0.004..0.006 rows=35 loops=1)
+                            Buffers: shared hit=1
+          ->  Hash  (cost=19.95..19.95 rows=1095 width=8) (actual time=0.213..0.214 rows=1095 loops=1)
+                Buckets: 2048  Batches: 1  Memory Usage: 59kB
+                Buffers: shared hit=9
+                ->  Seq Scan on dim_date d_2  (cost=0.00..19.95 rows=1095 width=8) (actual time=0.007..0.080 rows=1095 loops=1)
+                      Buffers: shared hit=9
+  ->  WindowAgg  (cost=99645.05..99684.99 rows=1000 width=188) (actual time=1064.594..1064.951 rows=108 loops=1)
+        Buffers: shared hit=14311 read=5651, temp read=3632 written=3632
+        ->  Merge Left Join  (cost=99645.05..99657.49 rows=1000 width=132) (actual time=1021.324..1021.560 rows=108 loops=1)
+              Merge Cond: (dim_campaign.channel = dim_campaign_1.channel)
+              Buffers: shared hit=14311 read=5651, temp read=3632 written=3632
+              ->  Merge Left Join  (cost=99628.65..99638.35 rows=1000 width=124) (actual time=1021.267..1021.484 rows=108 loops=1)
+                    Merge Cond: ((dim_campaign.channel = s.channel) AND (d.month_start = s.month))
+                    Buffers: shared hit=14310 read=5651, temp read=3632 written=3632
+                    ->  Sort  (cost=99569.70..99572.20 rows=1000 width=84) (actual time=1020.817..1020.995 rows=108 loops=1)
+                          Sort Key: dim_campaign.channel, d.month_start
+                          Sort Method: quicksort  Memory: 31kB
+                          Buffers: shared hit=14218 read=5651, temp read=3632 written=3632
+                          ->  Hash Left Join  (cost=99494.34..99519.87 rows=1000 width=84) (actual time=1020.639..1020.923 rows=108 loops=1)
+                                Hash Cond: ((dim_campaign.channel = e.channel) AND (d.month_start = e.month))
+                                Buffers: shared hit=14218 read=5651, temp read=3632 written=3632
+                                ->  Hash Left Join  (cost=59274.62..59294.89 rows=1000 width=76) (actual time=765.495..765.753 rows=108 loops=1)
+                                      Hash Cond: ((dim_campaign.channel = l.channel) AND (d.month_start = l.month))
+                                      Buffers: shared hit=14114 read=1462, temp written=3631
+                                      ->  Nested Loop  (cost=32541.62..32556.64 rows=1000 width=68) (actual time=162.787..163.009 rows=108 loops=1)
+                                            Buffers: shared hit=2252
+                                            ->  Unique  (cost=32522.71..32522.73 rows=5 width=4) (actual time=162.747..162.945 rows=12 loops=1)
+                                                  Buffers: shared hit=2251
+                                                  InitPlan 2 (returns $2)
+                                                    ->  Finalize Aggregate  (cost=16248.60..16248.61 rows=1 width=4) (actual time=81.891..82.019 rows=1 loops=1)
+                                                          Buffers: shared hit=1121
+                                                          ->  Gather  (cost=16248.39..16248.60 rows=2 width=4) (actual time=81.692..82.008 rows=3 loops=1)
+                                                                Workers Planned: 2
+                                                                Workers Launched: 2
+                                                                Buffers: shared hit=1121
+                                                                ->  Partial Aggregate  (cost=15248.39..15248.40 rows=1 width=4) (actual time=68.160..68.162 rows=1 loops=3)
+                                                                      Buffers: shared hit=1121
+                                                                      ->  Hash Join  (cost=34.06..14206.72 rows=416667 width=4) (actual time=8.466..56.630 rows=333333 loops=3)
+                                                                            Hash Cond: (l_2.created_date_key = dd.date_key)
+                                                                            Buffers: shared hit=1121
+                                                                            ->  Parallel Index Only Scan using fact_lead_created_date_idx on fact_lead l_2  (cost=0.42..13075.09 rows=416667 width=4) (actual time=0.030..16.934 rows=333333 loops=3)
+                                                                                  Heap Fetches: 0
+                                                                                  Buffers: shared hit=976
+                                                                            ->  Hash  (cost=19.95..19.95 rows=1095 width=8) (actual time=8.231..8.232 rows=1095 loops=3)
+                                                                                  Buckets: 2048  Batches: 1  Memory Usage: 59kB
+                                                                                  Buffers: shared hit=27
+                                                                                  ->  Seq Scan on dim_date dd  (cost=0.00..19.95 rows=1095 width=8) (actual time=7.963..8.062 rows=1095 loops=3)
+                                                                                        Buffers: shared hit=27
+                                                  InitPlan 3 (returns $4)
+                                                    ->  Finalize Aggregate  (cost=16248.60..16248.61 rows=1 width=4) (actual time=80.738..80.776 rows=1 loops=1)
+                                                          Buffers: shared hit=1121
+                                                          ->  Gather  (cost=16248.39..16248.60 rows=2 width=4) (actual time=80.507..80.761 rows=3 loops=1)
+                                                                Workers Planned: 2
+                                                                Workers Launched: 2
+                                                                Buffers: shared hit=1121
+                                                                ->  Partial Aggregate  (cost=15248.39..15248.40 rows=1 width=4) (actual time=66.591..66.593 rows=1 loops=3)
+                                                                      Buffers: shared hit=1121
+                                                                      ->  Hash Join  (cost=34.06..14206.72 rows=416667 width=4) (actual time=8.570..55.064 rows=333333 loops=3)
+                                                                            Hash Cond: (l_3.created_date_key = dd_1.date_key)
+                                                                            Buffers: shared hit=1121
+                                                                            ->  Parallel Index Only Scan using fact_lead_created_date_idx on fact_lead l_3  (cost=0.42..13075.09 rows=416667 width=4) (actual time=0.021..16.701 rows=333333 loops=3)
+                                                                                  Heap Fetches: 0
+                                                                                  Buffers: shared hit=976
+                                                                            ->  Hash  (cost=19.95..19.95 rows=1095 width=8) (actual time=8.394..8.395 rows=1095 loops=3)
+                                                                                  Buckets: 2048  Batches: 1  Memory Usage: 59kB
+                                                                                  Buffers: shared hit=27
+                                                                                  ->  Seq Scan on dim_date dd_1  (cost=0.00..19.95 rows=1095 width=8) (actual time=8.164..8.240 rows=1095 loops=3)
+                                                                                        Buffers: shared hit=27
+                                                  ->  Sort  (cost=25.48..25.50 rows=5 width=4) (actual time=162.745..162.758 rows=365 loops=1)
+                                                        Sort Key: d.month_start
+                                                        Sort Method: quicksort  Memory: 25kB
+                                                        Buffers: shared hit=2251
+                                                        ->  Seq Scan on dim_date d  (cost=0.00..25.43 rows=5 width=4) (actual time=162.668..162.718 rows=365 loops=1)
+                                                              Filter: ((month_start >= $2) AND (month_start <= $4))
+                                                              Rows Removed by Filter: 730
+                                                              Buffers: shared hit=2251
+                                            ->  Materialize  (cost=18.91..21.91 rows=200 width=64) (actual time=0.003..0.004 rows=9 loops=12)
+                                                  Buffers: shared hit=1
+                                                  ->  HashAggregate  (cost=18.91..20.91 rows=200 width=64) (actual time=0.033..0.037 rows=9 loops=1)
+                                                        Group Key: dim_campaign.channel, dim_campaign.channel_type
+                                                        Batches: 1  Memory Usage: 40kB
+                                                        Buffers: shared hit=1
+                                                        ->  Seq Scan on dim_campaign  (cost=0.00..16.38 rows=507 width=64) (actual time=0.011..0.013 rows=34 loops=1)
+                                                              Filter: (channel <> 'Unknown'::text)
+                                                              Rows Removed by Filter: 1
+                                                              Buffers: shared hit=1
+                                      ->  Hash  (cost=26133.00..26133.00 rows=40000 width=44) (actual time=602.509..602.510 rows=108 loops=1)
+                                            Buckets: 65536  Batches: 1  Memory Usage: 518kB
+                                            Buffers: shared hit=11862 read=1462, temp written=3631
+                                            ->  Subquery Scan on l  (cost=25333.00..26133.00 rows=40000 width=44) (actual time=602.319..602.454 rows=108 loops=1)
+                                                  Buffers: shared hit=11862 read=1462, temp written=3631
+                                                  ->  HashAggregate  (cost=25333.00..25733.00 rows=40000 width=44) (actual time=602.317..602.446 rows=108 loops=1)
+                                                        Group Key: first_touch.channel, first_touch.month
+                                                        Batches: 1  Memory Usage: 1561kB
+                                                        Buffers: shared hit=11862 read=1462, temp written=3631
+                                                        ->  CTE Scan on first_touch  (cost=0.00..18424.00 rows=921200 width=36) (actual time=0.284..468.856 rows=920000 loops=1)
+                                                              Buffers: shared hit=11862 read=1462, temp written=3631
+                                ->  Hash  (cost=39619.73..39619.73 rows=40000 width=44) (actual time=254.965..254.966 rows=100 loops=1)
+                                      Buckets: 65536  Batches: 1  Memory Usage: 518kB
+                                      Buffers: shared hit=104 read=4189, temp read=3632 written=1
+                                      ->  Subquery Scan on e  (cost=38819.73..39619.73 rows=40000 width=44) (actual time=254.784..254.918 rows=100 loops=1)
+                                            Buffers: shared hit=104 read=4189, temp read=3632 written=1
+                                            ->  HashAggregate  (cost=38819.73..39219.73 rows=40000 width=44) (actual time=254.781..254.909 rows=100 loops=1)
+                                                  Group Key: ft.channel, ft.month
+                                                  Batches: 1  Memory Usage: 1561kB
+                                                  Buffers: shared hit=104 read=4189, temp read=3632 written=1
+                                                  ->  Hash Join  (cost=9722.25..35725.88 rows=412513 width=36) (actual time=52.889..238.632 rows=129450 loops=1)
+                                                        Hash Cond: (ft.person_key = a.person_key)
+                                                        Buffers: shared hit=104 read=4189, temp read=3632 written=1
+                                                        ->  CTE Scan on first_touch ft  (cost=0.00..18424.00 rows=921200 width=44) (actual time=0.012..59.401 rows=920000 loops=1)
+                                                              Buffers: temp read=3632 written=1
+                                                        ->  Hash  (cost=8043.00..8043.00 rows=134340 width=8) (actual time=52.230..52.230 rows=135200 loops=1)
+                                                              Buckets: 262144  Batches: 1  Memory Usage: 7330kB
+                                                              Buffers: shared hit=104 read=4189
+                                                              ->  Seq Scan on fact_application a  (cost=0.00..8043.00 rows=134340 width=8) (actual time=0.020..27.706 rows=135200 loops=1)
+                                                                    Filter: (status = 'enrolled'::text)
+                                                                    Rows Removed by Filter: 164800
+                                                                    Buffers: shared hit=104 read=4189
+                    ->  Sort  (cost=58.95..59.66 rows=285 width=76) (actual time=0.430..0.435 rows=60 loops=1)
+                          Sort Key: s.channel, s.month
+                          Sort Method: quicksort  Memory: 28kB
+                          Buffers: shared hit=92
+                          ->  Subquery Scan on s  (cost=40.92..47.33 rows=285 width=76) (actual time=0.357..0.375 rows=60 loops=1)
+                                Buffers: shared hit=92
+                                ->  HashAggregate  (cost=40.92..44.48 rows=285 width=76) (actual time=0.355..0.369 rows=60 loops=1)
+                                      Group Key: c.channel, d_1.full_date
+                                      Batches: 1  Memory Usage: 61kB
+                                      Buffers: shared hit=92
+                                      ->  Nested Loop  (cost=0.45..38.07 rows=285 width=41) (actual time=0.067..0.279 rows=285 loops=1)
+                                            Buffers: shared hit=92
+                                            ->  Nested Loop  (cost=0.16..24.58 rows=285 width=41) (actual time=0.045..0.174 rows=285 loops=1)
+                                                  Buffers: shared hit=56
+                                                  ->  Seq Scan on fact_campaign_spend s_1  (cost=0.00..8.85 rows=285 width=13) (actual time=0.012..0.025 rows=285 loops=1)
+                                                        Buffers: shared hit=6
+                                                  ->  Memoize  (cost=0.16..0.34 rows=1 width=36) (actual time=0.000..0.000 rows=1 loops=285)
+                                                        Cache Key: s_1.campaign_key
+                                                        Cache Mode: logical
+                                                        Hits: 260  Misses: 25  Evictions: 0  Overflows: 0  Memory Usage: 3kB
+                                                        Buffers: shared hit=50
+                                                        ->  Index Scan using dim_campaign_pkey on dim_campaign c  (cost=0.15..0.33 rows=1 width=36) (actual time=0.002..0.002 rows=1 loops=25)
+                                                              Index Cond: (campaign_key = s_1.campaign_key)
+                                                              Buffers: shared hit=50
+                                            ->  Memoize  (cost=0.29..0.50 rows=1 width=8) (actual time=0.000..0.000 rows=1 loops=285)
+                                                  Cache Key: s_1.month_key
+                                                  Cache Mode: logical
+                                                  Hits: 273  Misses: 12  Evictions: 0  Overflows: 0  Memory Usage: 2kB
+                                                  Buffers: shared hit=36
+                                                  ->  Index Scan using dim_date_pkey on dim_date d_1  (cost=0.28..0.49 rows=1 width=8) (actual time=0.002..0.002 rows=1 loops=12)
+                                                        Index Cond: (date_key = s_1.month_key)
+                                                        Buffers: shared hit=36
+              ->  GroupAggregate  (cost=16.40..16.45 rows=3 width=40) (actual time=0.047..0.052 rows=5 loops=1)
+                    Group Key: dim_campaign_1.channel
+                    Buffers: shared hit=1
+                    ->  Sort  (cost=16.40..16.41 rows=3 width=32) (actual time=0.036..0.037 rows=25 loops=1)
+                          Sort Key: dim_campaign_1.channel
+                          Sort Method: quicksort  Memory: 25kB
+                          Buffers: shared hit=1
+                          ->  Seq Scan on dim_campaign dim_campaign_1  (cost=0.00..16.38 rows=3 width=32) (actual time=0.011..0.014 rows=25 loops=1)
+                                Filter: (channel_type = 'paid'::text)
+                                Rows Removed by Filter: 10
+                                Buffers: shared hit=1
+Planning:
+  Buffers: shared hit=24
+Planning Time: 1.231 ms
+JIT:
+  Functions: 283
+  Options: Inlining false, Optimization false, Expressions true, Deforming true
+  Timing: Generation 9.989 ms, Inlining 0.000 ms, Optimization 4.868 ms, Emission 87.174 ms, Total 102.031 ms
+Execution Time: 1076.464 ms
