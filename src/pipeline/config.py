@@ -60,6 +60,9 @@ class Settings:
     log_level: str
     slack_webhook_url: str | None
     pipeline: dict[str, Any]
+    # Secret for HMAC pseudonymisation. Optional here (the dashboard does not need it);
+    # the transform step refuses to run without it.
+    pii_hmac_key: str | None = None
 
 
 def _resolve(path: str) -> Path:
@@ -117,4 +120,5 @@ def load_settings(env: dict[str, str] | None = None, load_env_file: bool = True)
         log_level=env.get("LOG_LEVEL", "INFO"),
         slack_webhook_url=env.get("SLACK_WEBHOOK_URL") or None,
         pipeline=pipeline,
+        pii_hmac_key=env.get("PII_HMAC_KEY") or None,
     )
