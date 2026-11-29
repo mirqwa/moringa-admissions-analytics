@@ -1,0 +1,50 @@
+-- q3_revenue_vs_expected.sql: median 960.2 ms of 5 runs [960.2, 955.5, 960.3, 955.7, 968.3]
+Sort  (cost=108862.18..108865.01 rows=1130 width=236) (actual time=957.974..957.986 rows=7 loops=1)
+  Sort Key: i.start_date
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=457325 read=113
+  ->  HashAggregate  (cost=108768.16..108804.88 rows=1130 width=236) (actual time=957.911..957.965 rows=7 loops=1)
+        Group Key: i.start_date, i.intake_code
+        Batches: 1  Memory Usage: 81kB
+        Buffers: shared hit=457325 read=113
+        ->  Hash Join  (cost=36.62..89584.66 rows=426300 width=157) (actual time=14.628..863.370 rows=300000 loops=1)
+              Hash Cond: (a.intake_key = i.intake_key)
+              Buffers: shared hit=457325 read=113
+              ->  GroupAggregate  (cost=1.20..84163.00 rows=426300 width=138) (actual time=14.599..826.971 rows=300000 loops=1)
+                    Group Key: a.application_id, pr.fee_kes
+                    Buffers: shared hit=457324 read=113
+                    ->  Incremental Sort  (cost=1.20..69242.50 rows=426300 width=55) (actual time=14.584..582.308 rows=573150 loops=1)
+                          Sort Key: a.application_id, pr.fee_kes
+                          Presorted Key: a.application_id
+                          Full-sort Groups: 17689  Sort Method: quicksort  Average Memory: 27kB  Peak Memory: 27kB
+                          Buffers: shared hit=457324 read=113
+                          ->  Merge Left Join  (cost=1.00..54479.50 rows=426300 width=55) (actual time=14.527..431.073 rows=573150 loops=1)
+                                Merge Cond: (a.application_id = p.application_id)
+                                Buffers: shared hit=457324 read=113
+                                ->  Nested Loop  (cost=0.58..25486.77 rows=300000 width=42) (actual time=14.506..128.669 rows=300000 loops=1)
+                                      Buffers: shared hit=36178 read=67
+                                      ->  Index Scan using fact_application_pkey on fact_application a  (cost=0.42..17992.47 rows=300000 width=30) (actual time=0.012..37.789 rows=300000 loops=1)
+                                            Buffers: shared hit=36168 read=67
+                                      ->  Memoize  (cost=0.16..0.18 rows=1 width=20) (actual time=0.000..0.000 rows=1 loops=300000)
+                                            Cache Key: a.program_key
+                                            Cache Mode: logical
+                                            Hits: 299995  Misses: 5  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                                            Buffers: shared hit=10
+                                            ->  Index Scan using dim_program_pkey on dim_program pr  (cost=0.15..0.17 rows=1 width=20) (actual time=0.007..0.007 rows=1 loops=5)
+                                                  Index Cond: (program_key = a.program_key)
+                                                  Buffers: shared hit=10
+                                ->  Index Scan using fact_payment_application_idx on fact_payment p  (cost=0.42..22913.97 rows=426300 width=26) (actual time=0.011..184.130 rows=426300 loops=1)
+                                      Buffers: shared hit=421146 read=46
+              ->  Hash  (cost=21.30..21.30 rows=1130 width=40) (actual time=0.016..0.017 rows=7 loops=1)
+                    Buckets: 2048  Batches: 1  Memory Usage: 17kB
+                    Buffers: shared hit=1
+                    ->  Seq Scan on dim_intake i  (cost=0.00..21.30 rows=1130 width=40) (actual time=0.009..0.009 rows=7 loops=1)
+                          Buffers: shared hit=1
+Planning:
+  Buffers: shared hit=16 read=2
+Planning Time: 0.526 ms
+JIT:
+  Functions: 33
+  Options: Inlining false, Optimization false, Expressions true, Deforming true
+  Timing: Generation 1.874 ms, Inlining 0.000 ms, Optimization 0.485 ms, Emission 14.079 ms, Total 16.438 ms
+Execution Time: 960.153 ms

@@ -1,0 +1,86 @@
+-- q4_time_to_convert.sql: median 1603.1 ms of 5 runs [1603.1, 1595.7, 1588.8, 1615.7, 1644.1]
+GroupAggregate  (cost=116967.45..119319.90 rows=200 width=136) (actual time=1525.377..1595.520 rows=4 loops=1)
+  Group Key: ranked.program_code
+  Buffers: shared hit=2055232 read=8205, temp read=4805 written=5547
+  ->  Sort  (cost=116967.45..116971.20 rows=1500 width=44) (actual time=1509.873..1536.755 rows=300000 loops=1)
+        Sort Key: ranked.program_code
+        Sort Method: external merge  Disk: 7032kB
+        Buffers: shared hit=2055224 read=8205, temp read=4805 written=5547
+        ->  Nested Loop Left Join  (cost=97822.74..116888.32 rows=1500 width=44) (actual time=493.397..1445.009 rows=300000 loops=1)
+              Buffers: shared hit=2055224 read=8205, temp read=3926 written=4664
+              ->  Hash Right Join  (cost=97822.04..104946.93 rows=1500 width=48) (actual time=493.336..662.967 rows=300000 loops=1)
+                    Hash Cond: (p.person_key = ranked.person_key)
+                    Buffers: shared hit=3224 read=8205, temp read=3926 written=4664
+                    ->  HashAggregate  (cost=39796.15..45108.91 rows=131314 width=12) (actual time=145.708..196.467 rows=153150 loops=1)
+                          Group Key: p.person_key
+                          Planned Partitions: 4  Batches: 5  Memory Usage: 8241kB  Disk Usage: 7320kB
+                          Buffers: shared hit=2043 read=5083, temp read=689 written=1422
+                          ->  Hash Join  (cost=33.64..13558.65 rows=409561 width=12) (actual time=0.208..79.674 rows=408350 loops=1)
+                                Hash Cond: (p.payment_date_key = d_1.date_key)
+                                Buffers: shared hit=2043 read=5083
+                                ->  Seq Scan on fact_payment p  (cost=0.00..12445.75 rows=409561 width=12) (actual time=0.048..42.392 rows=408350 loops=1)
+                                      Filter: (payment_type = 'payment'::text)
+                                      Rows Removed by Filter: 17950
+                                      Buffers: shared hit=2034 read=5083
+                                ->  Hash  (cost=19.95..19.95 rows=1095 width=8) (actual time=0.146..0.146 rows=1095 loops=1)
+                                      Buckets: 2048  Batches: 1  Memory Usage: 59kB
+                                      Buffers: shared hit=9
+                                      ->  Seq Scan on dim_date d_1  (cost=0.00..19.95 rows=1095 width=8) (actual time=0.011..0.063 rows=1095 loops=1)
+                                            Buffers: shared hit=9
+                    ->  Hash  (cost=58007.14..58007.14 rows=1500 width=44) (actual time=347.561..347.565 rows=300000 loops=1)
+                          Buckets: 262144 (originally 2048)  Batches: 4 (originally 1)  Memory Usage: 6145kB
+                          Buffers: shared hit=1181 read=3122, temp read=1511 written=2503
+                          ->  Subquery Scan on ranked  (cost=47507.14..58007.14 rows=1500 width=44) (actual time=172.035..299.290 rows=300000 loops=1)
+                                Filter: (ranked.rn = 1)
+                                Buffers: shared hit=1181 read=3122, temp read=1511 written=1516
+                                ->  WindowAgg  (cost=47507.14..54257.14 rows=300000 width=65) (actual time=172.030..282.382 rows=300000 loops=1)
+                                      Run Condition: (row_number() OVER (?) <= 1)
+                                      Buffers: shared hit=1181 read=3122, temp read=1511 written=1516
+                                      ->  Sort  (cost=47507.14..48257.14 rows=300000 width=57) (actual time=171.996..198.604 rows=300000 loops=1)
+                                            Sort Key: a.person_key, d_2.full_date, a.application_id
+                                            Sort Method: external merge  Disk: 12088kB
+                                            Buffers: shared hit=1181 read=3122, temp read=1511 written=1516
+                                            ->  Hash Left Join  (cost=58.71..8934.73 rows=300000 width=57) (actual time=20.676..105.578 rows=300000 loops=1)
+                                                  Hash Cond: (a.applied_date_key = d_2.date_key)
+                                                  Buffers: shared hit=1181 read=3122
+                                                  ->  Hash Join  (cost=25.07..8110.56 rows=300000 width=57) (actual time=20.460..78.091 rows=300000 loops=1)
+                                                        Hash Cond: (a.program_key = pr.program_key)
+                                                        Buffers: shared hit=1177 read=3117
+                                                        ->  Seq Scan on fact_application a  (cost=0.00..7293.00 rows=300000 width=29) (actual time=0.009..18.168 rows=300000 loops=1)
+                                                              Buffers: shared hit=1176 read=3117
+                                                        ->  Hash  (cost=16.70..16.70 rows=670 width=36) (actual time=20.434..20.435 rows=5 loops=1)
+                                                              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                                              Buffers: shared hit=1
+                                                              ->  Seq Scan on dim_program pr  (cost=0.00..16.70 rows=670 width=36) (actual time=20.414..20.417 rows=5 loops=1)
+                                                                    Buffers: shared hit=1
+                                                  ->  Hash  (cost=19.95..19.95 rows=1095 width=8) (actual time=0.197..0.198 rows=1095 loops=1)
+                                                        Buckets: 2048  Batches: 1  Memory Usage: 59kB
+                                                        Buffers: shared hit=4 read=5
+                                                        ->  Seq Scan on dim_date d_2  (cost=0.00..19.95 rows=1095 width=8) (actual time=0.020..0.089 rows=1095 loops=1)
+                                                              Buffers: shared hit=4 read=5
+              ->  Nested Loop  (cost=0.70..7.95 rows=1 width=12) (actual time=0.002..0.002 rows=1 loops=300000)
+                    Buffers: shared hit=2052000
+                    ->  Index Scan using fact_lead_one_first_touch_per_person on fact_lead l  (cost=0.42..7.66 rows=1 width=12) (actual time=0.002..0.002 rows=1 loops=300000)
+                          Index Cond: (person_key = ranked.person_key)
+                          Buffers: shared hit=1188000
+                    ->  Index Scan using dim_date_pkey on dim_date d  (cost=0.28..0.30 rows=1 width=8) (actual time=0.001..0.001 rows=1 loops=288000)
+                          Index Cond: (date_key = l.created_date_key)
+                          Buffers: shared hit=864000
+  SubPlan 1
+    ->  Bitmap Heap Scan on dim_program p_1  (cost=4.17..11.27 rows=2 width=32) (actual time=0.017..0.017 rows=1 loops=4)
+          Recheck Cond: (program_code = ranked.program_code)
+          Filter: is_current
+          Rows Removed by Filter: 0
+          Heap Blocks: exact=4
+          Buffers: shared hit=8
+          ->  Bitmap Index Scan on dim_program_no_overlap  (cost=0.00..4.17 rows=3 width=0) (actual time=0.008..0.008 rows=1 loops=4)
+                Index Cond: (program_code = ranked.program_code)
+                Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=4 read=12
+Planning Time: 0.695 ms
+JIT:
+  Functions: 80
+  Options: Inlining false, Optimization false, Expressions true, Deforming true
+  Timing: Generation 2.772 ms, Inlining 0.000 ms, Optimization 0.930 ms, Emission 22.523 ms, Total 26.225 ms
+Execution Time: 1603.084 ms

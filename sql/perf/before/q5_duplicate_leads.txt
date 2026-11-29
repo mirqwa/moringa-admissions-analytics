@@ -1,0 +1,37 @@
+-- q5_duplicate_leads.sql: median 1396.2 ms of 5 runs [1396.2, 1375.3, 1508.9, 1383.8, 1415.8]
+GroupAggregate  (cost=360754.48..393769.42 rows=841195 width=88) (actual time=1319.484..1384.779 rows=76500 loops=1)
+  Group Key: ranked.records, ranked.person_key
+  Buffers: shared hit=7476 read=5847, temp read=12330 written=12355
+  ->  Sort  (cost=360754.48..363254.48 rows=1000000 width=42) (actual time=1319.422..1335.988 rows=156500 loops=1)
+        Sort Key: ranked.records DESC, ranked.person_key, ranked.rn
+        Sort Method: external merge  Disk: 8880kB
+        Buffers: shared hit=7476 read=5847, temp read=12330 written=12355
+        ->  Subquery Scan on ranked  (cost=149566.64..199566.64 rows=1000000 width=42) (actual time=476.827..1251.108 rows=156500 loops=1)
+              Buffers: shared hit=7476 read=5847, temp read=11220 written=11242
+              ->  WindowAgg  (cost=149566.64..189566.64 rows=1000000 width=46) (actual time=476.823..1242.101 rows=156500 loops=1)
+                    Run Condition: (count(*) OVER (?) > 1)
+                    Buffers: shared hit=7476 read=5847, temp read=11220 written=11242
+                    ->  WindowAgg  (cost=149566.64..174566.64 rows=1000000 width=38) (actual time=476.759..850.738 rows=1000000 loops=1)
+                          Buffers: shared hit=7476 read=5847, temp read=11220 written=11242
+                          ->  Sort  (cost=149566.64..152066.64 rows=1000000 width=30) (actual time=476.725..569.013 rows=1000000 loops=1)
+                                Sort Key: l.person_key, l.updated_at DESC, d.full_date DESC, l.lead_id DESC
+                                Sort Method: external merge  Disk: 44896kB
+                                Buffers: shared hit=7476 read=5847, temp read=11220 written=11242
+                                ->  Hash Join  (cost=33.64..25982.79 rows=1000000 width=30) (actual time=8.810..184.765 rows=1000000 loops=1)
+                                      Hash Cond: (l.created_date_key = d.date_key)
+                                      Buffers: shared hit=7476 read=5847
+                                      ->  Seq Scan on fact_lead l  (cost=0.00..23314.00 rows=1000000 width=30) (actual time=0.007..53.913 rows=1000000 loops=1)
+                                            Buffers: shared hit=7467 read=5847
+                                      ->  Hash  (cost=19.95..19.95 rows=1095 width=8) (actual time=8.789..8.790 rows=1095 loops=1)
+                                            Buckets: 2048  Batches: 1  Memory Usage: 59kB
+                                            Buffers: shared hit=9
+                                            ->  Seq Scan on dim_date d  (cost=0.00..19.95 rows=1095 width=8) (actual time=8.622..8.683 rows=1095 loops=1)
+                                                  Buffers: shared hit=9
+Planning:
+  Buffers: shared hit=8
+Planning Time: 0.246 ms
+JIT:
+  Functions: 25
+  Options: Inlining false, Optimization false, Expressions true, Deforming true
+  Timing: Generation 1.153 ms, Inlining 0.000 ms, Optimization 0.353 ms, Emission 8.328 ms, Total 9.835 ms
+Execution Time: 1396.221 ms

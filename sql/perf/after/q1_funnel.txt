@@ -1,0 +1,92 @@
+-- q1_funnel.sql: median 974.3 ms of 5 runs [974.3, 958.9, 975.1, 961.8, 986.7]
+Sort  (cost=326625.05..326628.55 rows=1400 width=228) (actual time=970.906..970.914 rows=28 loops=1)
+  Sort Key: i.start_date, (COALESCE(pr.program_code, a.program_code))
+  Sort Method: quicksort  Memory: 28kB
+  Buffers: shared hit=427468 read=30570, temp read=1086 written=1086
+  CTE program
+    ->  Hash Join  (cost=20.89..78.96 rows=1122 width=68) (actual time=0.049..0.052 rows=5 loops=1)
+          Hash Cond: (p.program_code = cur.program_code)
+          Buffers: shared hit=1 read=1
+          ->  Seq Scan on dim_program p  (cost=0.00..16.70 rows=670 width=36) (actual time=0.020..0.021 rows=5 loops=1)
+                Buffers: shared read=1
+          ->  Hash  (cost=16.70..16.70 rows=335 width=64) (actual time=0.018..0.018 rows=4 loops=1)
+                Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                Buffers: shared hit=1
+                ->  Seq Scan on dim_program cur  (cost=0.00..16.70 rows=335 width=64) (actual time=0.009..0.010 rows=4 loops=1)
+                      Filter: is_current
+                      Rows Removed by Filter: 1
+                      Buffers: shared hit=1
+  ->  Hash Left Join  (cost=290513.68..326472.93 rows=1400 width=228) (actual time=970.626..970.890 rows=28 loops=1)
+        Hash Cond: (COALESCE(l.intake_key, a.intake_key) = i.intake_key)
+        Buffers: shared hit=427468 read=30570, temp read=1086 written=1086
+        ->  Hash Full Join  (cost=290478.25..290877.25 rows=1400 width=104) (actual time=970.531..970.566 rows=28 loops=1)
+              Hash Cond: (pr.program_code = a.program_code)
+              Join Filter: (NOT (a.intake_key IS DISTINCT FROM l.intake_key))
+              Rows Removed by Join Filter: 168
+              Buffers: shared hit=427468 read=30569, temp read=1086 written=1086
+              ->  HashAggregate  (cost=189854.23..189868.23 rows=1400 width=44) (actual time=423.584..423.595 rows=28 loops=1)
+                    Group Key: l.intake_key, pr.program_code
+                    Batches: 1  Memory Usage: 73kB
+                    Buffers: shared hit=9460 read=18513
+                    ->  Merge Join  (cost=79.70..151094.74 rows=5167932 width=36) (actual time=0.105..310.592 rows=920000 loops=1)
+                          Merge Cond: (l.program_key = pr.program_key)
+                          Buffers: shared hit=9460 read=18513
+                          ->  Index Scan using fact_lead_program_idx on fact_lead l  (cost=0.42..71193.48 rows=921200 width=8) (actual time=0.077..163.576 rows=920000 loops=1)
+                                Filter: is_first_touch
+                                Rows Removed by Filter: 80000
+                                Buffers: shared hit=9460 read=18513
+                          ->  Sort  (cost=79.28..82.08 rows=1122 width=36) (actual time=0.020..26.366 rows=842901 loops=1)
+                                Sort Key: pr.program_key
+                                Sort Method: quicksort  Memory: 25kB
+                                ->  CTE Scan on program pr  (cost=0.00..22.44 rows=1122 width=36) (actual time=0.004..0.006 rows=5 loops=1)
+              ->  Hash  (cost=100606.52..100606.52 rows=1400 width=60) (actual time=546.926..546.929 rows=28 loops=1)
+                    Buckets: 2048  Batches: 1  Memory Usage: 18kB
+                    Buffers: shared hit=418008 read=12056, temp read=1086 written=1086
+                    ->  Subquery Scan on a  (cost=100578.52..100606.52 rows=1400 width=60) (actual time=546.903..546.915 rows=28 loops=1)
+                          Buffers: shared hit=418008 read=12056, temp read=1086 written=1086
+                          ->  HashAggregate  (cost=100578.52..100592.52 rows=1400 width=60) (actual time=546.899..546.909 rows=28 loops=1)
+                                Group Key: a_1.intake_key, pr_1.program_code
+                                Batches: 1  Memory Usage: 73kB
+                                Buffers: shared hit=418008 read=12056, temp read=1086 written=1086
+                                ->  Hash Left Join  (cost=26715.21..79541.02 rows=1683000 width=50) (actual time=282.813..508.116 rows=300000 loops=1)
+                                      Hash Cond: (a_1.application_id = fact_payment.application_id)
+                                      Buffers: shared hit=418008 read=12056, temp read=1086 written=1086
+                                      ->  Merge Join  (cost=79.58..48487.45 rows=1683000 width=50) (actual time=25.412..124.712 rows=300000 loops=1)
+                                            Merge Cond: (a_1.program_key = pr_1.program_key)
+                                            Buffers: shared hit=4342 read=4530
+                                            ->  Index Scan using fact_application_program_idx on fact_application a_1  (cost=0.30..22413.17 rows=300000 width=22) (actual time=0.036..39.235 rows=300000 loops=1)
+                                                  Buffers: shared hit=4341 read=4529
+                                            ->  Sort  (cost=79.28..82.08 rows=1122 width=36) (actual time=0.069..8.741 rows=292001 loops=1)
+                                                  Sort Key: pr_1.program_key
+                                                  Sort Method: quicksort  Memory: 25kB
+                                                  Buffers: shared hit=1 read=1
+                                                  ->  CTE Scan on program pr_1  (cost=0.00..22.44 rows=1122 width=36) (actual time=0.052..0.055 rows=5 loops=1)
+                                                        Buffers: shared hit=1 read=1
+                                      ->  Hash  (cost=24999.68..24999.68 rows=130876 width=13) (actual time=257.020..257.021 rows=153150 loops=1)
+                                            Buckets: 262144 (originally 131072)  Batches: 2 (originally 1)  Memory Usage: 6145kB
+                                            Buffers: shared hit=413666 read=7526, temp written=315
+                                            ->  Unique  (cost=0.42..24999.68 rows=130876 width=13) (actual time=0.033..215.344 rows=153150 loops=1)
+                                                  Buffers: shared hit=413666 read=7526
+                                                  ->  Index Scan using fact_payment_application_idx on fact_payment  (cost=0.42..23979.72 rows=407983 width=13) (actual time=0.032..181.153 rows=408350 loops=1)
+                                                        Filter: (payment_type = 'payment'::text)
+                                                        Rows Removed by Filter: 17950
+                                                        Buffers: shared hit=413666 read=7526
+        ->  Hash  (cost=21.30..21.30 rows=1130 width=40) (actual time=0.035..0.035 rows=7 loops=1)
+              Buckets: 2048  Batches: 1  Memory Usage: 17kB
+              Buffers: shared read=1
+              ->  Seq Scan on dim_intake i  (cost=0.00..21.30 rows=1130 width=40) (actual time=0.016..0.017 rows=7 loops=1)
+                    Buffers: shared read=1
+        SubPlan 2
+          ->  Unique  (cost=25.32..25.35 rows=6 width=32) (actual time=0.008..0.008 rows=1 loops=28)
+                ->  Sort  (cost=25.32..25.34 rows=6 width=32) (actual time=0.004..0.004 rows=1 loops=28)
+                      Sort Key: p_1.program_name
+                      Sort Method: quicksort  Memory: 25kB
+                      ->  CTE Scan on program p_1  (cost=0.00..25.24 rows=6 width=32) (actual time=0.000..0.001 rows=1 loops=28)
+                            Filter: (program_code = COALESCE(pr.program_code, a.program_code))
+                            Rows Removed by Filter: 4
+Planning Time: 0.970 ms
+JIT:
+  Functions: 77
+  Options: Inlining false, Optimization false, Expressions true, Deforming true
+  Timing: Generation 2.703 ms, Inlining 0.000 ms, Optimization 0.898 ms, Emission 24.533 ms, Total 28.134 ms
+Execution Time: 974.317 ms

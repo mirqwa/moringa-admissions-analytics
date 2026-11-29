@@ -1,0 +1,86 @@
+{
+  "meta": {
+    "label": "before",
+    "database": "moringa_perf",
+    "measured_at": "2026-11-27 16:00 UTC",
+    "server_version": "16.16",
+    "rows": {
+      "dw.dim_person": 932000,
+      "dw.fact_lead": 1000000,
+      "dw.fact_application": 300000,
+      "dw.fact_payment": 426300,
+      "mart.mart_person_journey": 300000
+    }
+  },
+  "queries": {
+    "q1_funnel": {
+      "median_ms": 1339.2,
+      "runs_ms": [
+        1339.2,
+        1337.7,
+        1311.2,
+        1391.7,
+        1477.2
+      ]
+    },
+    "q2_marketing_efficiency": {
+      "median_ms": 1060.2,
+      "runs_ms": [
+        1064.4,
+        1060.2,
+        1199.4,
+        978.2,
+        1005.2
+      ]
+    },
+    "q3_revenue_vs_expected": {
+      "median_ms": 864.4,
+      "runs_ms": [
+        858.0,
+        864.6,
+        864.4,
+        853.9,
+        866.2
+      ]
+    },
+    "q4_time_to_convert": {
+      "median_ms": 1603.1,
+      "runs_ms": [
+        1603.1,
+        1595.7,
+        1588.8,
+        1615.7,
+        1644.1
+      ]
+    },
+    "q5_duplicate_leads": {
+      "median_ms": 1396.2,
+      "runs_ms": [
+        1396.2,
+        1375.3,
+        1508.9,
+        1383.8,
+        1415.8
+      ]
+    }
+  },
+  "refresh_ms": {
+    "mart_funnel": 1890.1,
+    "mart_marketing": 387.0,
+    "mart_revenue": 1495.6,
+    "mart_person_journey": 3902.4,
+    "mart_reconciliation": 211.2,
+    "total": 7886.3
+  },
+  "dashboard_ms": {
+    "funnel tiles": 9.4,
+    "funnel chart": 23.5,
+    "funnel by channel": 26.3,
+    "time to convert": 243.3,
+    "funnel table": 9.9,
+    "marketing by channel": 41.7,
+    "marketing trend": 99.5,
+    "revenue": 31.0,
+    "reconciliation": 5.1
+  }
+}
