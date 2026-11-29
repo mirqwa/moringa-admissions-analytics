@@ -1,16 +1,36 @@
-# Stage 1: database + migrations. The pipeline and web services are added in Stage 10.
+# The whole product with one command:
+#
+#   cp .env.example .env && docker compose up --build
+#
+#   db         PostgreSQL 16 (host port ${POSTGRES_PORT:-5433})
+#   migrate    applies sql/ddl/*.sql, then exits
+#   pipeline   one run of the weekly flow now (extract -> ... -> publish), then exits;
+#              `docker compose run --rm pipeline` runs it again (idempotent)
+#   prefect-server  Prefect's API, scheduler and UI on http://localhost:${PREFECT_PORT:-4200}
+#              (a flow's temporary in-process server can run flows but cannot schedule them)
+#   scheduler  serves the weekly deployment (Monday 05:00 Africa/Nairobi) and runs it
+#   web        the dashboard on http://localhost:${WEB_PORT:-8050} (gunicorn)
+#
+# web starts as soon as the schema exists and shows "No successful pipeline run
+# yet" until the first run publishes; it needs no restart afterwards.
 name: moringa-bi
 
-x-db-env: &db-env
-  POSTGRES_HOST: db
-  POSTGRES_PORT: "5432"
-  POSTGRES_DB: ${POSTGRES_DB}
-  POSTGRES_USER: ${POSTGRES_USER}
-  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+x-app: &app
+  build: .
+  image: moringa-bi:latest
+  env_file: .env
+  environment: &app-env
+    POSTGRES_HOST: db        # containers reach the database by service name ...
+    POSTGRES_PORT: "5432"    # ... on its internal port, whatever the host port is
+    DATA_DIR: /data/raw
+    PREFECT_API_URL: http://prefect-server:4200/api
+  volumes:
+    - ./data/raw:/data/raw:ro
 
 services:
   db:
     image: postgres:16-alpine
+    shm_size: 256mb          # parallel queries need more than Docker's default 64 MB (docs/performance.md)
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
@@ -24,16 +44,104 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
+
+  # Performance test only (Stage 11): `make perf-db`. Not started by `docker compose up`.
+  # Same image and settings as db; its own storage, so the 1M-row test database cannot
+  # fill db's disk. PERF_DATA_DIR may name a host folder instead of the volume.
+  db-perf:
+    image: postgres:16-alpine
+    profiles: [perf]
+    # Docker's default 64 MB /dev/shm is too small for parallel hash joins at 1M rows
+    # ("could not resize shared memory segment").
+    shm_size: 256mb
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "${PERF_POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - ${PERF_DATA_DIR:-perfdata}:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
 
   migrate:
-    build: .
-    command: ["python", "-m", "pipeline.migrate"]
-    environment:
-      <<: *db-env
+    <<: *app
+    command: ["moringa-migrate"]
     depends_on:
       db:
         condition: service_healthy
     restart: "no"
 
+  prefect-server:
+    image: moringa-bi:latest     # the app image already contains Prefect
+    command: ["prefect", "server", "start", "--host", "0.0.0.0", "--port", "4200"]
+    environment:
+      PREFECT_HOME: /prefect
+      PREFECT_SERVER_ANALYTICS_ENABLED: "false"
+      PREFECT_UI_API_URL: http://localhost:${PREFECT_PORT:-4200}/api
+      # The server writes a build of its UI at start-up; site-packages is read-only for the app user.
+      PREFECT_SERVER_UI_STATIC_DIRECTORY: /prefect/ui
+    volumes:
+      - prefect:/prefect
+    ports:
+      - "${PREFECT_PORT:-4200}:4200"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4200/api/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    depends_on:
+      migrate:      # not needed by Prefect; makes `up --build` build the shared image first
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  pipeline:
+    <<: *app
+    command: ["moringa-flow", "run", "--triggered-by", "manual"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      prefect-server:
+        condition: service_healthy
+    restart: "no"
+
+  scheduler:
+    <<: *app
+    command: ["moringa-flow", "serve"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      prefect-server:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    <<: *app
+    command:
+      - gunicorn
+      - --workers=2
+      - --bind=0.0.0.0:8050
+      - --timeout=60
+      - --access-logfile=-
+      - webapp.app:create_app()
+    ports:
+      - "${WEB_PORT:-8050}:8050"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8050/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
 volumes:
   pgdata:
+  prefect:
+  perfdata:
