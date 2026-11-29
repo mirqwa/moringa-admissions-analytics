@@ -1,0 +1,151 @@
+"""Revenue view (Q3), finance only: collected versus outstanding fees per intake, in KES.
+
+Every component ID here starts with "revenue-": that prefix is what the
+callback guard in webapp/auth.py refuses to non-finance users.
+"""
+
+from __future__ import annotations
+
+import plotly.graph_objects as go
+from dash import Dash, Input, Output, html
+from dash.exceptions import PreventUpdate
+from flask_login import current_user
+
+from webapp import data_access as da
+from webapp.auth import user_role
+from webapp.views.components import (
+    PRIMARY,
+    SECONDARY,
+    SURFACE,
+    base_layout,
+    chart_card,
+    empty_state,
+    fmt_kes,
+    graph,
+    table_view,
+    tile,
+    to_float,
+)
+
+
+def layout() -> html.Div:
+    return html.Div(
+        [
+            html.Div(id="revenue-tiles", className="tiles"),
+            chart_card(
+                "How much of each intake's fees has been collected?",
+                "Collected (payments minus refunds) and still outstanding, per intake, KES",
+                "revenue-chart",
+                note="Outstanding counts enrolled students only, at the fee in effect when their intake"
+                " started. "
+                "Withdrawn students owe nothing more.",
+            ),
+            chart_card(
+                "Where did every source row and every shilling go?",
+                "Last published run, all intakes (not affected by the filters)",
+                "revenue-reconciliation",
+            ),
+        ]
+    )
+
+
+def _require_finance() -> None:
+    # Defence in depth: the request guard already answered 403; never compute finance data otherwise.
+    if not (current_user.is_authenticated and current_user.can_see_finance):
+        raise PreventUpdate
+
+
+def revenue_figure(df) -> go.Figure:
+    fig = go.Figure()
+    for column, name, colour in (
+        ("collected_kes", "Collected", PRIMARY),
+        ("outstanding_kes", "Outstanding", SECONDARY),
+    ):
+        fig.add_bar(
+            x=df["intake_code"],
+            y=to_float(df[column]),
+            name=name,
+            marker_color=colour,
+            marker_line={"color": SURFACE, "width": 2},  # the 2px surface gap between stacked segments
+            hovertemplate="Intake %{x}<br>" + name + ": KES %{y:,.0f}<extra></extra>",
+        )
+    base_layout(fig, height=360, x_title="Intake", y_title="KES")
+    fig.update_layout(barmode="stack", bargap=0.7, legend={"traceorder": "normal"})
+    fig.update_xaxes(type="category", showgrid=False)
+    fig.update_yaxes(tickformat="~s", tickprefix="KES ")
+    return fig
+
+
+def register(app: Dash) -> None:
+    @app.callback(
+        Output("revenue-tiles", "children"),
+        Output("revenue-chart", "children"),
+        Input("filters", "data"),
+    )
+    def _revenue(filters):
+        _require_finance()
+        df = da.get_revenue_by_intake(da.Filters.from_store(filters), user_role())
+        recon = da.get_reconciliation(user_role())
+        payments = recon[recon["source"] == "payments"]
+        unattributed = payments["unattributed_kes"].iloc[0] if len(payments) else 0
+        if df.empty:
+            return [empty_state()], empty_state()
+        tiles = [
+            tile("Collected", fmt_kes(df["collected_kes"].sum()), "Payments minus refunds"),
+            tile("Outstanding", fmt_kes(df["outstanding_kes"].sum()), "Enrolled students, still to pay"),
+            tile("Refunds", fmt_kes(-df["refunds_kes"].sum()), "Already deducted from collected"),
+            tile("Unattributed", fmt_kes(unattributed), "Payments matching no student (all intakes)"),
+        ]
+        chart = [
+            graph(revenue_figure(df)),
+            table_view(
+                df,
+                [
+                    ("intake_code", "Intake", "text"),
+                    ("enrolled", "Enrolled", "int"),
+                    ("payments_kes", "Payments (KES)", "kes"),
+                    ("refunds_kes", "Refunds (KES)", "kes"),
+                    ("collected_kes", "Collected (KES)", "kes"),
+                    ("expected_kes", "Expected (KES)", "kes"),
+                    ("outstanding_kes", "Outstanding (KES)", "kes"),
+                ],
+            ),
+        ]
+        return tiles, chart
+
+    @app.callback(Output("revenue-reconciliation", "children"), Input("filters", "data"))
+    def _reconciliation(_filters):
+        _require_finance()
+        df = da.get_reconciliation(user_role())
+        if df.empty:
+            return empty_state("No published run yet.")
+        pay = df[df["source"] == "payments"]
+        money = (
+            html.P(
+                [
+                    html.Strong(f"Payments received: {fmt_kes(pay['raw_kes'].iloc[0])}"),
+                    f" = reported {fmt_kes(pay['reported_kes'].iloc[0])}"
+                    f" + duplicate copies {fmt_kes(pay['duplicate_kes'].iloc[0])}"
+                    f" + matching no student {fmt_kes(pay['unattributed_kes'].iloc[0])}.",
+                ],
+                className="money-line",
+            )
+            if len(pay) and pay["raw_kes"].notna().all()
+            else None
+        )
+        details = table_view(
+            df,
+            [
+                ("source", "Source", "text"),
+                ("raw_rows", "Rows received", "int"),
+                ("loaded_rows", "Loaded", "int"),
+                ("merged_rows", "Duplicates merged", "int"),
+                ("quarantined_rows", "Quarantined", "int"),
+                ("suppressed_rows", "Erased (suppressed)", "int"),
+                ("fixed_rows", "Loaded with a fix", "int"),
+                ("flagged_rows", "Flagged", "int"),
+            ],
+            summary="Table",
+        )
+        details.open = True
+        return [money, details]

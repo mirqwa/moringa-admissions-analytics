@@ -1,0 +1,150 @@
+"""Shared chart pieces: one look for every chart, plus tiles, empty states and table views.
+
+Chart rules (design decision 11.1): every chart has a title that states the
+question, labelled axes with units, sorted categories; no 3D, no pies, no
+dual axes. Colour follows the entity (a channel keeps its colour whatever the
+filters), and every chart has a "Show as table" view, so no value is reachable
+only by hovering or by colour.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+import pandas as pd
+import plotly.graph_objects as go
+from dash import dash_table, dcc, html
+
+# Validated categorical palette (light mode), in fixed slot order.
+SERIES = ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647")
+PRIMARY, SECONDARY = SERIES[0], SERIES[1]
+INK, INK_SECONDARY = "#191919", "#666666"
+GRID, AXIS, SURFACE = "#e7e7e7", "#c2c2c2", "#ffffff"
+DE_EMPHASIS = "#a3a3a3"
+
+# Colour follows the channel, never its rank.
+CHANNEL_COLORS = dict(zip(("Facebook", "Google", "Instagram", "LinkedIn", "TikTok"), SERIES, strict=False))
+
+FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'
+NO_DATA = "No data for these filters. Clear or widen the filters above."
+
+
+def base_layout(fig: go.Figure, *, height: int, x_title: str = "", y_title: str = "") -> go.Figure:
+    fig.update_layout(
+        height=height,
+        margin={"l": 8, "r": 24, "t": 8, "b": 8},
+        paper_bgcolor=SURFACE,
+        plot_bgcolor=SURFACE,
+        font={"family": FONT, "size": 13, "color": INK},
+        hoverlabel={"font": {"family": FONT}, "bgcolor": SURFACE, "bordercolor": AXIS},
+        legend={"orientation": "h", "y": 1.02, "yanchor": "bottom", "x": 0, "font": {"color": INK_SECONDARY}},
+        barcornerradius=4,
+        separators=".,",
+    )
+    axis = {
+        "gridcolor": GRID,
+        "linecolor": AXIS,
+        "zerolinecolor": AXIS,
+        "tickfont": {"color": INK_SECONDARY},
+        "title": {"font": {"color": INK_SECONDARY, "size": 12}},
+        "automargin": True,
+    }
+    fig.update_xaxes(**axis, title_text=x_title)
+    fig.update_yaxes(**axis, title_text=y_title)
+    return fig
+
+
+def bar_height(n_bars: int, per_bar: int = 40, extra: int = 60) -> int:
+    """Horizontal bars stay ~24px thick: the chart grows with the number of bars."""
+    return max(160, n_bars * per_bar + extra)
+
+
+def chart_card(title: str, subtitle: str, body_id: str, *, note: str | None = None) -> html.Div:
+    """A titled card whose body is filled by a callback; dcc.Loading shows progress."""
+    return html.Div(
+        className="card",
+        children=[
+            html.H3(title),
+            html.P(subtitle, className="subtitle"),
+            dcc.Loading(html.Div(id=body_id), type="dot", delay_show=300),
+            html.P(note, className="note") if note else None,
+        ],
+    )
+
+
+def graph(fig: go.Figure) -> dcc.Graph:
+    return dcc.Graph(figure=fig, config={"displayModeBar": False, "responsive": True})
+
+
+def empty_state(message: str = NO_DATA) -> html.Div:
+    return html.Div(message, className="empty", role="status")
+
+
+def table_view(df: pd.DataFrame, columns: Sequence[tuple[str, str, str]], summary: str = "Show as table"):
+    """Collapsible table of the chart's numbers. columns: (field, header, kind: text|int|kes|pct|days)."""
+    fmt = {
+        "int": {"specifier": ",.0f"},
+        "kes": {"specifier": ",.2f"},
+        "pct": {"specifier": ".1f"},
+        "days": {"specifier": ".1f"},
+    }
+    cols = [
+        {"id": c, "name": name, **({"type": "numeric", "format": fmt[kind]} if kind in fmt else {})}
+        for c, name, kind in columns
+    ]
+    records = df[[c for c, _, _ in columns]].astype(object).where(df.notna(), None).to_dict("records")
+    for r in records:  # Decimal -> float for JSON
+        for k, v in r.items():
+            if v is not None and not isinstance(v, (str, int, float)):
+                r[k] = float(v) if hasattr(v, "as_tuple") else str(v)
+    return html.Details(
+        className="table-view",
+        children=[
+            html.Summary(summary),
+            dash_table.DataTable(
+                data=records,
+                columns=cols,
+                sort_action="native",
+                style_as_list_view=True,
+                style_cell={"fontFamily": FONT, "fontSize": 13, "padding": "6px 10px", "textAlign": "right"},
+                style_cell_conditional=[
+                    {"if": {"column_id": c}, "textAlign": "left"} for c, _, kind in columns if kind == "text"
+                ],
+                style_table={"overflowX": "auto"},
+                style_header={"fontWeight": 600, "color": INK_SECONDARY, "backgroundColor": SURFACE},
+            ),
+        ],
+    )
+
+
+def tile(label: str, value: str, detail: str | None = None, tone: str | None = None) -> html.Div:
+    return html.Div(
+        className=f"tile {tone or ''}".strip(),
+        children=[
+            html.Div(label, className="tile-label"),
+            html.Div(value, className="tile-value"),
+            html.Div(detail, className="tile-detail") if detail else None,
+        ],
+    )
+
+
+def fmt_int(n) -> str:
+    return f"{int(n):,}"
+
+
+def fmt_kes(amount, compact: bool = True) -> str:
+    """KES 503.1M / KES 584 / KES 12.5K. Whole shillings: cents are rounding noise on a dashboard."""
+    x = float(amount or 0)
+    if compact:
+        for size, suffix in ((1e9, "B"), (1e6, "M"), (1e3, "K")):
+            if abs(x) >= size:
+                return f"KES {x / size:,.1f}{suffix}"
+    return f"KES {x:,.0f}"
+
+
+def fmt_pct(p) -> str:
+    return "–" if p is None or pd.isna(p) else f"{float(p):.1f}%"
+
+
+def to_float(series: pd.Series) -> pd.Series:
+    return pd.to_numeric(series, errors="coerce").astype(float)

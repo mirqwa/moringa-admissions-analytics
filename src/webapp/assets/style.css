@@ -1,0 +1,51 @@
+/* Dashboard styles. Colours are the validated chart palette's chrome and ink tokens. */
+:root {
+  --surface: #ffffff; --page: #f9f9f9; --ink: #191919; --ink-2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11, 11, 11, 0.10);
+  --accent: #257de0; --good: #0aac23; --good-text: #006c10; --critical: #dc3c3d; --warning: #fbb315;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink);
+}
+body { margin: 0; background: var(--page); }
+.page { max-width: 1280px; margin: 0 auto; padding: 16px 24px 32px; }
+.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 24px; margin-bottom: 12px; }
+.top h1 { font-size: 22px; font-weight: 600; margin: 0; }
+.status { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; color: var(--ink-2); font-size: 14px; flex: 1; }
+.user { font-size: 14px; color: var(--ink-2); display: flex; gap: 12px; }
+.user a { color: var(--accent); }
+.badge { font-weight: 600; color: var(--ink); }
+.badge .dot { font-size: 10px; vertical-align: 1px; color: var(--ink-2); }
+.badge-succeeded .dot { color: var(--good); }
+.badge-failed .dot { color: var(--critical); }
+.badge-running .dot { color: var(--warning); }
+.banner { flex-basis: 100%; padding: 8px 12px; border-radius: 6px; background: #fff7e0; color: var(--ink); }
+.banner-failed { background: #fdecec; border-left: 4px solid var(--critical); }
+.filters { display: grid; grid-template-columns: 1.2fr 1.2fr 1.4fr auto; gap: 16px; align-items: end;
+           background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; }
+.filters label { display: block; font-size: 13px; color: var(--ink-2); margin-bottom: 4px; }
+.filters .hint { font-size: 12px; color: var(--ink-2); margin-top: 4px; }
+button.secondary { background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 8px 14px;
+                   font: inherit; color: var(--ink); cursor: pointer; }
+button.secondary:hover { background: var(--page); }
+.tabs { margin-bottom: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 12px 0; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; }
+.tile-label { font-size: 13px; color: var(--ink-2); }
+.tile-value { font-size: 28px; font-weight: 600; margin: 2px 0; }
+.tile-detail { font-size: 13px; color: var(--ink-2); }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin: 12px 0; }
+.grid-2 .card { margin: 0; }
+.card h3 { font-size: 16px; font-weight: 600; margin: 0 0 2px; }
+.card .subtitle { font-size: 13px; color: var(--ink-2); margin: 0 0 8px; }
+.card .note, .note { font-size: 12px; color: var(--ink-2); margin: 8px 0 0; }
+.scope-note { font-size: 13px; color: var(--ink-2); margin: 12px 0 0; }
+.empty { padding: 32px 16px; text-align: center; color: var(--ink-2); background: var(--page); border-radius: 6px; }
+.table-view { margin-top: 8px; font-size: 13px; }
+.table-view summary { cursor: pointer; color: var(--accent); margin-bottom: 6px; }
+.plain-list { margin: 0; padding-left: 18px; line-height: 1.8; }
+.footer { font-size: 12px; color: var(--ink-2); margin-top: 24px; }
+@media (max-width: 900px) {
+  .filters, .grid-2 { grid-template-columns: 1fr; }
+  .tiles { grid-template-columns: repeat(2, 1fr); }
+}
+.money-line { font-size: 14px; margin: 0 0 8px; }
