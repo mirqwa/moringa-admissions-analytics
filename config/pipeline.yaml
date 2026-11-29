@@ -15,3 +15,20 @@ schemas:
   staging: staging
   warehouse: dw
   ops: ops   # run log, rejects, data-quality results
+
+# Weekly schedule and retry policy (design section 9, decision 9.1).
+# Retries cover temporary problems (database not ready, a file still being
+# written). Deterministic failures are not retried: the transform, and a load
+# stopped by a critical data-quality check, would fail the same way again.
+# PIPELINE_RETRY_DELAY_SECONDS (environment) overrides every delay: used by
+# tests and demos so a forced failure does not take 15 minutes.
+schedule:
+  cron: "0 5 * * 1"          # Monday 05:00
+  timezone: Africa/Nairobi
+retries:
+  connect:   {retries: 3, delay_seconds: 30}
+  extract:   {retries: 3, delay_seconds: 300}
+  transform: {retries: 0, delay_seconds: 0}
+  load:      {retries: 2, delay_seconds: 120}   # not on a failed data-quality check
+  publish:   {retries: 2, delay_seconds: 120}
+  notify:    {retries: 3, delay_seconds: 30}

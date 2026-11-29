@@ -1,19 +1,35 @@
-# Minimal image for Stage 1 (runs migrations). Hardened in Stage 10.
-FROM python:3.12-slim
+# One image for every service (migrate, pipeline, scheduler, web); the command differs.
+#
+# Stage 1 builds the package and its dependencies into a virtual environment.
+# Stage 2 copies only that environment plus the config and SQL files: no
+# compilers, no pip cache, no source tree. It runs as a non-root user.
+# Source data is NOT in the image: it is mounted read-only at /data/raw.
+# Prefect's anonymous usage telemetry is off: nothing leaves the container.
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
-    MORINGA_PROJECT_ROOT=/app
-
-WORKDIR /app
-
+FROM python:3.12-slim AS build
+ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+RUN python -m venv /opt/venv
+ENV PATH=/opt/venv/bin:$PATH
+WORKDIR /build
 COPY pyproject.toml ./
 COPY src ./src
 RUN pip install .
 
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH=/opt/venv/bin:$PATH \
+    MORINGA_PROJECT_ROOT=/app \
+    DATA_DIR=/data/raw \
+    PREFECT_HOME=/home/app/.prefect \
+    PREFECT_SERVER_ANALYTICS_ENABLED=false
+RUN useradd --create-home --uid 10001 app \
+    && mkdir /prefect && chown app /prefect   # Prefect server state (a volume in compose)
+COPY --from=build /opt/venv /opt/venv
+WORKDIR /app
 COPY config ./config
 COPY sql ./sql
-
-RUN useradd --create-home appuser
-USER appuser
+USER app
+EXPOSE 8050
+HEALTHCHECK NONE
+CMD ["moringa-flow", "run"]
