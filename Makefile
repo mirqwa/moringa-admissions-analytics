@@ -1,11 +1,11 @@
-.PHONY: install lint test test-unit db migrate up down pipeline
+.PHONY: install lint test test-unit db migrate up down pipeline web perf-db perf-data perf-bench perf-down
 
 install:
 	pip install -e ".[dev]"
 
 lint:
-	ruff check src tests
-	ruff format --check src tests
+	ruff check src tests scripts
+	ruff format --check src tests scripts
 
 # Unit tests need nothing; integration tests use the database from .env
 # (start it with `make db migrate`) and are skipped if it is not reachable.
@@ -29,3 +29,21 @@ down:
 
 pipeline:
 	moringa-pipeline run
+
+# Dashboard on http://localhost:8050 (development server; Docker uses gunicorn)
+web:
+	flask --app "webapp.app:create_app" run -p 8050
+
+# Performance test at 1M rows (Stage 11, docs/performance.md): its own PostgreSQL on port 5434.
+perf-db:
+	docker compose --profile perf up -d --wait db-perf
+
+perf-data: perf-db
+	python scripts/generate_scale_data.py
+
+# LABEL=before|after: EXPLAIN (ANALYZE, BUFFERS) of Q1-Q5 and the marts, saved in sql/perf/$(LABEL)/
+perf-bench:
+	python scripts/benchmark_queries.py --label $(or $(LABEL),after)
+
+perf-down:
+	docker compose --profile perf stop db-perf
