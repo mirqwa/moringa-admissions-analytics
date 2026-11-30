@@ -6,7 +6,11 @@ ways of running the pipeline share every line of logic:
 
 - the CLI (`execute_run`) calls the steps in order;
 - the Prefect flow (`pipeline/flow.py`) wraps each step in a task with its own
-  retry policy, which is why a step must be safe to call again after a failure.
+  retry policy, which is why a step must be safe to call again after a failure;
+- one step per process (`begin_run`, `run_one_step`, `end_run`; CLI `start`, `step`,
+  `finish`) for schedulers such as Airflow, whose tasks are separate processes. The run
+  ID ties the steps together; each step takes the run lock while it works; exit codes
+  say whether a failure is worth retrying.
 
     lock -> mark abandoned runs failed -> start run
          -> extract -> transform -> load [checks run inside the load transaction]
@@ -26,12 +30,13 @@ from typing import Any
 import psycopg
 
 from pipeline.alerts import send_alert
-from pipeline.extract import DEFAULT_POLICY, DeliveryPolicy, extract_all
+from pipeline.extract import DEFAULT_POLICY, DeliveryPolicy, FileRejectedError, extract_all
 from pipeline.load import load_warehouse
 from pipeline.logging_utils import bind_run, get_logger
 from pipeline.publish import refresh_marts
 from pipeline.quality import CheckResult, DataQualityError, raise_on_critical, record_results, run_checks
 from pipeline.runs import (
+    RunInProgressError,
     StepRecord,
     acquire_run_lock,
     fail_abandoned_runs,
@@ -47,6 +52,18 @@ log = get_logger("pipeline.orchestrate")
 
 STEPS = ("extract", "transform", "load", "checks", "publish")
 ALERT_TITLE = "Moringa pipeline run failed"
+
+# Exit codes of the one-step-per-process commands (CLI `start`, `step`, `finish`).
+EXIT_OK = 0
+EXIT_RETRY = 1  # a temporary problem (database down, a file still arriving): worth retrying
+EXIT_PERMANENT = 3  # would fail the same way again (failed critical check, wrong-shape file, run over)
+EXIT_RUN_FAILED = 4  # `finish`: the run is recorded as failed (and alerted)
+# Failures that a retry would repeat exactly (the Prefect flow uses the same rule).
+PERMANENT_FAILURES = (DataQualityError, FileRejectedError)
+
+
+class RunNotActiveError(RuntimeError):
+    """A step was asked to continue a run that does not exist or has already finished."""
 
 
 @dataclass
@@ -105,12 +122,14 @@ class PipelineRun:
         webhook_url: str | None = None,
         reconnect: Callable[[], psycopg.Connection] | None = None,
         delivery: DeliveryPolicy = DEFAULT_POLICY,
+        resume_run_id: uuid.UUID | None = None,
     ):
         self.conn = conn
         self.as_of, self.source_dir, self.sources, self.hmac_key = as_of, source_dir, sources, hmac_key
         self.steps, self.triggered_by, self.webhook_url = list(steps), triggered_by, webhook_url
         self._reconnect = reconnect
         self.delivery = delivery
+        self._resume_run_id = resume_run_id  # continue this run (one step per process)
         self.outcome: RunOutcome | None = None
         self.step = "start"
 
@@ -118,6 +137,8 @@ class PipelineRun:
 
     def __enter__(self) -> PipelineRun:
         acquire_run_lock(self.conn)  # raises RunInProgressError: nothing recorded, nothing else running
+        if self._resume_run_id is not None:
+            return self._resume()
         try:
             abandoned = fail_abandoned_runs(self.conn)
             run_id = start_run(self.conn, self.as_of, self.triggered_by)
@@ -129,6 +150,19 @@ class PipelineRun:
             log.warning("abandoned_runs_marked_failed", run_ids=[str(r) for r in abandoned])
         log.info("run_started", steps=self.steps, as_of=str(self.as_of), source_dir=str(self.source_dir))
         self.outcome = RunOutcome(run_id, succeeded=False, abandoned_runs=abandoned)
+        return self
+
+    def _resume(self) -> PipelineRun:
+        """Continue an existing run (lock already held): it must still be running."""
+        row = self.conn.execute(
+            "SELECT status FROM ops.pipeline_run WHERE run_id = %s", (self._resume_run_id,)
+        ).fetchone()
+        if row is None or row[0] != "running":
+            release_run_lock(self.conn)
+            state = "does not exist" if row is None else f"is already {row[0]}"
+            raise RunNotActiveError(f"run {self._resume_run_id} {state}")
+        bind_run(self._resume_run_id)
+        self.outcome = RunOutcome(self._resume_run_id, succeeded=False)
         return self
 
     def __exit__(self, *exc) -> None:
@@ -253,3 +287,153 @@ def execute_run(conn: psycopg.Connection, **kwargs: Any) -> RunOutcome:
         except Exception as exc:
             return run.fail(exc)
         return run.succeed()
+
+
+# =============================================================================
+# One step per process (CLI `start`, `step`, `finish`; the Airflow DAG)
+# =============================================================================
+
+
+def begin_run(conn: psycopg.Connection, *, as_of: date, triggered_by: str = "manual") -> uuid.UUID:
+    """Start a run whose steps will run as separate processes. Returns its ID.
+
+    Takes the run lock only briefly: to mark runs left 'running' by a dead process as failed,
+    and to record the new run. Raises RunInProgressError if a step of another run is working.
+    """
+    acquire_run_lock(conn)
+    try:
+        abandoned = fail_abandoned_runs(conn)
+        run_id = start_run(conn, as_of, triggered_by)
+    finally:
+        release_run_lock(conn)
+    bind_run(run_id)
+    if abandoned:
+        log.warning("abandoned_runs_marked_failed", run_ids=[str(r) for r in abandoned])
+    log.info("run_started", mode="one step per process", as_of=str(as_of))
+    return run_id
+
+
+def run_one_step(conn: psycopg.Connection, run_id: uuid.UUID, step: str, **kwargs: Any) -> int:
+    """Run one step of an existing run; returns an exit code (EXIT_OK, EXIT_RETRY, EXIT_PERMANENT).
+
+    `load` runs the data-quality checks inside its transaction, as always. A failure is recorded
+    in ops.step_log as `task.<step>` (with the error), for `end_run` to report; the run itself
+    stays open until `end_run`, because a retry may still succeed.
+    """
+    methods = {"extract": "extract", "transform": "transform", "load": "load", "publish": "publish"}
+    if step not in methods:
+        raise ValueError(f"unknown step {step!r}; one of {', '.join(methods)}")
+    kwargs.setdefault("as_of", _run_as_of(conn, run_id))
+    try:
+        run = PipelineRun(conn, resume_run_id=run_id, **kwargs).__enter__()
+    except RunInProgressError as exc:
+        log.warning("step_waiting", step=step, error=str(exc))
+        return EXIT_RETRY
+    except RunNotActiveError as exc:
+        log.error("step_refused", step=step, error=str(exc))
+        return EXIT_PERMANENT
+    started = utcnow()
+    try:
+        getattr(run, methods[step])()
+        if step == "load":
+            run._record_checks(True)
+    except Exception as exc:
+        if step == "load" and isinstance(exc, DataQualityError):
+            run.outcome.failed_step = "checks"
+            run._record_checks(False)
+        permanent = isinstance(exc, PERMANENT_FAILURES)
+        error = f"{type(exc).__name__}: {exc}"
+        run._ready(step)  # the failure may have been a lost connection
+        record_step(
+            run.conn,
+            run_id,
+            StepRecord(f"task.{step}", "failed", started, details={"error": error, "permanent": permanent}),
+        )
+        log.error("step_failed", step=step, error=error, retry=not permanent)
+        return EXIT_PERMANENT if permanent else EXIT_RETRY
+    finally:
+        run.__exit__(None, None, None)
+    record_step(run.conn, run_id, StepRecord(f"task.{step}", "succeeded", started))
+    log.info("step_succeeded", step=step)
+    return EXIT_OK
+
+
+def _run_as_of(conn: psycopg.Connection, run_id: uuid.UUID) -> date:
+    row = conn.execute("SELECT as_of_date FROM ops.pipeline_run WHERE run_id = %s", (run_id,)).fetchone()
+    return row[0] if row else date.today()  # an unknown run is refused when the step starts
+
+
+def end_run(conn: psycopg.Connection, run_id: uuid.UUID, webhook_url: str | None = None) -> RunOutcome:
+    """Finish a run whose steps ran as separate processes, from what the steps recorded.
+
+    Succeeded if the publish step succeeded; otherwise failed, at the last failed step, and
+    alerted once. Idempotent: a finished run is returned as it is, and never alerted twice.
+    """
+    row = conn.execute(
+        "SELECT status, as_of_date, error FROM ops.pipeline_run WHERE run_id = %s", (run_id,)
+    ).fetchone()
+    if row is None:
+        raise RunNotActiveError(f"run {run_id} does not exist")
+    status, as_of, error = row
+    bind_run(run_id)
+    outcome = RunOutcome(run_id, succeeded=status == "succeeded", error=error)
+    if status != "running":
+        log.info("run_already_finished", status=status)
+        return outcome
+
+    outcome.row_counts = _row_counts_from_log(conn, run_id)
+    published = conn.execute(
+        "SELECT 1 FROM ops.step_log WHERE run_id = %s AND step = 'publish' AND status = 'succeeded'",
+        (run_id,),
+    ).fetchone()
+    if published:
+        outcome.succeeded = True
+        finish_run(conn, run_id, True, None, outcome.row_counts)
+        warnings = outcome.row_counts.get("checks", {}).get("warnings", [])
+        log.info("run_succeeded", row_counts=outcome.row_counts, warnings=warnings)
+        return outcome
+
+    failed = conn.execute(
+        """SELECT step, details->>'error' FROM ops.step_log
+           WHERE run_id = %s AND status = 'failed' AND step LIKE 'task.%%'
+           ORDER BY finished_at DESC LIMIT 1""",
+        (run_id,),
+    ).fetchone()
+    if failed:
+        outcome.failed_step, outcome.error = failed[0].removeprefix("task."), failed[1]
+    else:
+        outcome.failed_step, outcome.error = "unknown", "the run stopped before publishing (no step reported)"
+    outcome.checks = [
+        CheckResult(name, severity, passed, observed, expected)
+        for name, severity, passed, observed, expected in conn.execute(
+            "SELECT check_name, severity, passed, observed, expected FROM ops.dq_result WHERE run_id = %s",
+            (run_id,),
+        )
+    ]
+    if any(not c.passed and c.severity == "critical" for c in outcome.checks):
+        outcome.failed_step = "checks"
+    finish_run(conn, run_id, False, outcome.error, outcome.row_counts)
+    log.error("run_failed", step=outcome.failed_step, error=outcome.error)
+    send_alert(conn, run_id, "critical", ALERT_TITLE, alert_text(outcome, as_of), webhook_url)
+    return outcome
+
+
+def _row_counts_from_log(conn: psycopg.Connection, run_id: uuid.UUID) -> dict[str, Any]:
+    """The run's row counts, rebuilt from ops.step_log (the steps ran in other processes)."""
+    counts: dict[str, Any] = {}
+    for step, rows_out, details in conn.execute(
+        "SELECT step, rows_out, details FROM ops.step_log WHERE run_id = %s ORDER BY started_at", (run_id,)
+    ):
+        layer, _, name = step.partition(".")
+        if layer == "extract" and name:
+            counts[f"raw.{name}"] = rows_out or 0
+        elif layer == "transform" and name:
+            counts[f"staging.{name}"] = rows_out or 0
+            counts["rejects"] = counts.get("rejects", 0) + (details.get("quarantined") or 0)
+        elif layer == "load" and name:
+            counts[f"dw.{name}"] = {k: details.get(k, 0) for k in ("inserted", "updated", "unchanged")}
+        elif step == "publish":
+            counts["marts"] = details
+        elif step == "checks":
+            counts["checks"] = details
+    return counts
