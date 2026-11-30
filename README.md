@@ -36,8 +36,14 @@ the weekly scheduler, and serves:
 - **Run the pipeline again:** `docker compose run --rm pipeline`. It is idempotent: on the
   same files it changes nothing.
 - **Ports:** change `WEB_PORT`, `PREFECT_PORT` or `POSTGRES_PORT` in `.env` if they are taken.
-- **Production:** set `APP_ENV=production`. The app then refuses to start until every
-  `change-me` is replaced.
+  They listen on `127.0.0.1` only (`BIND_ADDRESS`), which keeps the database and Prefect's
+  unauthenticated API off the network.
+- **Database logins:** the dashboard and the pipeline connect with their own non-superuser
+  logins (`WEB_DB_PASSWORD`, `PIPELINE_DB_PASSWORD`), which `migrate` creates. An existing
+  `.env` needs these lines from `.env.example`; Compose stops with a clear message without them.
+- **Production:** set `APP_ENV=production`. The app and `migrate` then refuse to start until
+  every `change-me` is replaced. Sign-in is throttled: 5 failed attempts from one address in
+  15 minutes block that address until the window passes.
 - **Linux with Docker installed as a snap:** clone under your home folder, not `/tmp`; snap
   Docker can't mount `/tmp`.
 

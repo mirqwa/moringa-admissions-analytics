@@ -87,6 +87,15 @@ jobs:
         # and asks the Prefect server for the weekly deployment (scripts/smoke_stack.py).
         run: python3 scripts/smoke_stack.py
 
+      - name: Services connect without superuser rights
+        # The dashboard's pooled connections must belong to bi_web, which is not a superuser.
+        run: |
+          set -a; . ./.env; set +a
+          docker compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc \
+            "SELECT count(*) FROM pg_stat_activity a JOIN pg_roles r ON r.rolname = a.usename
+             WHERE a.usename = '$WEB_DB_USER' AND NOT r.rolsuper" | tee web-connections.txt
+          test "$(cat web-connections.txt)" -gt 0
+
       - name: Logs on failure
         if: failure()
         run: docker compose logs --tail=100
