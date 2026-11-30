@@ -226,7 +226,7 @@ def test_broken_file_fails_the_run_alerts_and_leaves_the_warehouse_unchanged(
         marts_before = {m: checksum(conn, m) for m in MARTS}
         assert one(conn, "SELECT sum(leads) FROM mart.mart_funnel") == 18400  # published
         good_run = one(conn, "SELECT run_id FROM ops.pipeline_run")
-        assert one(conn, "SELECT count(*) FROM ops.dq_result WHERE run_id = %s", good_run) == 17
+        assert one(conn, "SELECT count(*) FROM ops.dq_result WHERE run_id = %s", good_run) == 21
         assert one(conn, "SELECT count(*) FROM ops.alert") == 0
 
     # 2. Next week's files: one lead legitimately changed, and one application has a

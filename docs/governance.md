@@ -83,7 +83,7 @@ roles.
 ## 4. A data-quality incident that has reached leadership dashboards
 
 **Detect.**
-- 17 automated checks run on every load: reconciliation, integrity, accepted values,
+- 21 automated checks run on every load: reconciliation, integrity, accepted values,
   freshness, reject rates and sanity checks. A critical failure stops the data from being
   published, and an alert goes to Slack.
 - The reconciliation table shows where every row and shilling went.

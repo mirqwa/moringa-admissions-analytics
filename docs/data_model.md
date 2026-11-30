@@ -81,6 +81,7 @@ erDiagram
         integer decision_date_key FK
         uuid _run_id
         timestamptz _updated_at
+        text previous_status "if the last load changed it"
     }
     fact_payment {
         text transaction_id PK
@@ -245,6 +246,7 @@ erDiagram
 | `is_admitted` | boolean | Computed: status is admitted, enrolled or withdrawn. |
 | `applied_date_key` | integer | NULL when the source date was after the run's as-of date (`FUTURE_DATE`). |
 | `decision_date_key` | integer | NULL only while `status = 'applied'`. |
+| `previous_status` | text | The status before the row's last update, if that update changed the status; otherwise NULL. Set by the load, so a step backwards (for example enrolled → applied) is caught by the `sanity.status_regression` check. |
 
 ### fact_payment
 | Column | Type | Description |
