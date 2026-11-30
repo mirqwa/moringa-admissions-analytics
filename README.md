@@ -5,7 +5,7 @@ Monday instead of by hand. Six messy source extracts go through a tested Python 
 PostgreSQL star schema, and from there to a Dash dashboard served by Flask.
 
 - **Dashboard:** funnel, marketing efficiency and revenue (finance only), with shared filters.
-- **Pipeline:** extract → transform → load → 17 data-quality checks → publish, run by a Prefect
+- **Pipeline:** extract → transform → load → 21 data-quality checks → publish, run by a Prefect
   flow on Mondays at 05:00 (Nairobi), with retries and Slack alerts.
 - **Documents:** [data model](docs/data_model.md) · [performance at 1M rows](docs/performance.md)
   · [user guide](docs/user_guide.md) · [governance](docs/governance.md) ·
@@ -56,7 +56,7 @@ make web             # dashboard on http://localhost:8050
 make test            # ruff: make lint
 ```
 
-The suite has 356 tests: unit tests for every cleaning rule, and integration tests that run the
+The suite has 361 tests: unit tests for every cleaning rule, and integration tests that run the
 real pipeline against throw-away databases and assert the final tables. They also cover the
 marts' golden figures, the dashboard's roles and speed, the Prefect retries, erasure, and the
 1M-row generator.
@@ -75,7 +75,7 @@ flowchart LR
     T -. bad rows + reason .-> J[(ops.rejects)]
     T -. contact details .-> P[(pii.person_contact)]
     S --> L[load: upsert] --> W[(dw star schema)]
-    W --> C{17 data-quality<br/>checks}
+    W --> C{21 data-quality<br/>checks}
     C -- critical fails --> X[roll back load<br/>alert Slack · red banner]
     C -- pass --> M[publish: refresh marts] --> K[(mart.*<br/>materialised views)]
     K --> D[Flask + Dash<br/>data-access layer] --> U[users by role]
@@ -173,11 +173,17 @@ a reason code. Each file is reconciled: raw = staged + merged + quarantined + su
 **Data-quality checks** (`src/pipeline/quality.py`, results in `ops.dq_result`):
 - **Critical:** keys not null and unique (pandera on staging, plus database constraints);
   referential integrity (foreign keys plus two cross-fact checks); accepted values;
-  reconciliation of rows (source → staging → warehouse) and of money.
+  reconciliation of rows (source → staging → warehouse) and of money. Also any problem that
+  would leave published figures wrong even in one row: **payment copies that disagree**
+  (`CONFLICTING_TXN`), and **applications for an intake missing from `intakes.csv`**.
 - **Graded:** reject rate per file (warning above 5%, critical above 20%); freshness of leads
   and payments (warning after 7 days, critical after 14).
 - **Warnings:** business sanity checks (enrolled with no payment, overpaid, negative durations,
-  missing campaign months).
+  missing campaign months, **refunds larger than payments**, and an application's **status
+  moving back a stage** between deliveries, such as enrolled → applied). For the last one, the
+  load keeps the old status in `fact_application.previous_status` as an audit trail.
+- **The calendar extends itself:** the load adds any missing days to `dim_date` (seeded for
+  2025–2027), so a 2028 date never blocks a load.
 
 ## Orchestration
 
@@ -245,12 +251,15 @@ The raw layer keeps every file version, so any month can be replayed later.
 6. **Deletions in the sources are not propagated:** a row missing from a later full export is
    kept, not deleted (only erasure deletes). Now that full and delta files are told apart,
    full exports could drive deletions, after agreeing the rule with the source owners.
-7. **Replace `dash_table.DataTable`**, which Dash has deprecated, with `dash-ag-grid`.
-8. **Smaller images:** one 617 MB image serves every service, mostly because of Prefect's
+7. **Email typos create a second person** (`jane@gmal.com` vs `jane@gmail.com`): HMAC
+   identity matches exact normalised values only. Fuzzy matching would have to run on contact
+   details inside the `pii` schema, a larger change.
+8. **Replace `dash_table.DataTable`**, which Dash has deprecated, with `dash-ag-grid`.
+9. **Smaller images:** one 617 MB image serves every service, mostly because of Prefect's
    server.
-9. **Cohort retention** needs progression or attendance data, which the extracts don't
+10. **Cohort retention** needs progression or attendance data, which the extracts don't
    include.
-10. **Scale:** at 10× volume, refresh `mart_person_journey` for recent intakes only and
+11. **Scale:** at 10× volume, refresh `mart_person_journey` for recent intakes only and
     partition `fact_lead` by month. Timings are from a laptop with default PostgreSQL settings.
 
 ## Use of AI tools
