@@ -71,10 +71,22 @@ button.secondary:focus-visible { outline: 3px solid var(--peach); outline-offset
 .card .subtitle { font-size: 13px; color: var(--ink-2); margin: 0 0 8px; }
 .card .note, .note { font-size: 12px; color: var(--ink-2); margin: 8px 0 0; }
 .scope-note { font-size: 13px; color: var(--ink-2); margin: 12px 0 0; }
+.heatmap { border-collapse: separate; border-spacing: 2px; width: 100%; font-size: 13px; }  /* 2px surface gaps */
+.heatmap th { font-weight: 600; color: var(--ink); padding: 6px 8px; text-align: center; }
+.heatmap th.heat-row { text-align: right; color: var(--ink-2); font-weight: 500; white-space: nowrap; width: 1%; }
+.heatmap thead th:not(.heat-row) { width: 33%; }  /* the three steps share the width equally */
+.heat-cell { text-align: center; padding: 10px 8px; border-radius: 4px; font-variant-numeric: tabular-nums; }
+.heat-empty { color: var(--ink-2); background: var(--page); }
 .finding { font-size: 14px; color: var(--ink); margin: 8px 0 0; }  /* what the chart shows, in words */
 .empty { padding: 32px 16px; text-align: center; color: var(--ink-2); background: var(--page); border-radius: 12px; }
 .table-view { margin-top: 8px; font-size: 13px; }
 .table-view summary { cursor: pointer; color: var(--link); font-weight: 600; margin-bottom: 6px; }
+.table-view { overflow-x: auto; }
+.plain-table { border-collapse: collapse; width: 100%; font-size: 13px; color: var(--ink); }
+.plain-table th { font-weight: 600; color: var(--ink-2); text-align: left; padding: 6px 10px;
+                  border-bottom: 2px solid var(--peach); white-space: nowrap; }
+.plain-table td { padding: 6px 10px; border-bottom: 1px solid var(--grid); }
+.plain-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .plain-list { margin: 0; padding-left: 18px; line-height: 1.8; }
 .footer { font-size: 12px; color: var(--ink-2); margin-top: 24px; }
 @media (max-width: 900px) {

@@ -228,6 +228,7 @@ def register(app: Dash) -> None:
                 ("flagged_rows", "Flagged", "int"),
             ],
             summary="Table",
+            sortable=True,
         )
         details.open = True
         return [money, details]

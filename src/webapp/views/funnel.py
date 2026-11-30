@@ -13,7 +13,6 @@ from webapp.views.components import (
     INK_SECONDARY,
     PRIMARY,
     SECONDARY,
-    SEQUENTIAL,
     SERIES,
     SURFACE,
     bar_height,
@@ -23,9 +22,7 @@ from webapp.views.components import (
     fmt_int,
     fmt_pct,
     graph,
-    sequential_colorscale,
     sequential_colour,
-    sequential_index,
     table_view,
     text_on,
     tile,
@@ -264,51 +261,35 @@ def program_figure(df) -> go.Figure:
     return fig
 
 
-def steps_figure(df) -> go.Figure:
-    """Channel x step heatmap of conversion rates. One blue ramp on a fixed 0-100% scale; every
-    cell prints its rate, in navy or white, whichever reads better on that cell's colour."""
+def steps_grid(df) -> html.Table:
+    """Channel x step heatmap of conversion rates, as an HTML table: one blue ramp on a fixed
+    0-100% scale, every cell printing its rate in navy or white, whichever reads better on that
+    cell (at least 4.77:1). A table rather than a Plotly heatmap: the browser draws it in a
+    fraction of the time (measured at 1M rows), the colour of each cell is exactly the one its
+    text was chosen for, and screen readers get real rows and columns."""
     known = df[df["lead_to_paid_pct"].notna()].sort_values("lead_to_paid_pct", ascending=False)
     df = pd.concat([known, df[df["lead_to_paid_pct"].isna()]])  # as the channel chart; Unknown last
-    steps = [name for _, name, _ in STEP_RATES]
-    rates = [
-        [None if pd.isna(v) else float(v) for v in row]
-        for row in df[[c for c, _, _ in STEP_RATES]].to_numpy()
-    ]
-    channels = df["channel"].tolist()
-    fig = go.Figure(
-        go.Heatmap(
-            # z is the ramp STEP, which lands mid-band (see sequential_colorscale); the rate itself
-            # is in customdata (hover) and in the printed labels
-            z=[[None if v is None else sequential_index(v, 0, 100) for v in row] for row in rates],
-            customdata=rates,
-            x=steps,
-            y=channels,
-            zmin=-0.5,
-            zmax=len(SEQUENTIAL) - 0.5,
-            colorscale=sequential_colorscale(),
-            showscale=False,
-            xgap=2,
-            ygap=2,
-            hovertemplate="%{y}, %{x}: %{customdata:.1f}%<extra></extra>",
-            hoverongaps=False,
+
+    def cell(value):
+        if pd.isna(value):
+            return html.Td("–", className="heat-cell heat-empty", title="no rate")
+        colour = sequential_colour(float(value), 0, 100)
+        return html.Td(
+            f"{float(value):.0f}%",
+            className="heat-cell",
+            style={"backgroundColor": colour, "color": text_on(colour)},
+            title=f"{float(value):.1f}%",
         )
-    )
-    for channel, row in zip(channels, rates, strict=True):
-        for step, value in zip(steps, row, strict=True):
-            fig.add_annotation(
-                x=step,
-                y=channel,
-                text="–" if value is None else f"{value:.0f}%",
-                showarrow=False,
-                font={
-                    "color": INK_SECONDARY if value is None else text_on(sequential_colour(value, 0, 100)),
-                    "size": 13,
-                },
-            )
-    base_layout(fig, height=bar_height(len(channels)))
-    fig.update_xaxes(side="top", showgrid=False, showline=False, tickfont={"color": INK})
-    fig.update_yaxes(autorange="reversed", showgrid=False, showline=False)
-    return fig
+
+    header = [html.Th("Channel", className="heat-row")] + [html.Th(name) for _, name, _ in STEP_RATES]
+    rows = [
+        html.Tr(
+            [html.Th(r["channel"], className="heat-row", scope="row")]
+            + [cell(r[column]) for column, _, _ in STEP_RATES]
+        )
+        for _, r in df.iterrows()
+    ]
+    return html.Table(className="heatmap", children=[html.Thead(html.Tr(header)), html.Tbody(rows)])
 
 
 def steps_finding(df) -> str | None:
@@ -427,7 +408,7 @@ def register(app: Dash) -> None:
         if df.empty:
             return empty_state()
         finding = steps_finding(df)
-        return [graph(steps_figure(df)), html.P(finding, className="finding") if finding else None]
+        return [steps_grid(df), html.P(finding, className="finding") if finding else None]
 
     @app.callback(Output("funnel-days-chart", "children"), Input("filters", "data"))
     def _days(filters):
@@ -519,6 +500,7 @@ def register(app: Dash) -> None:
                 ("admitted_to_paid_pct", "Admitted → paid %", "pct"),
             ],
             summary="Table",
+            sortable=True,
         )
         details.open = True
         return details

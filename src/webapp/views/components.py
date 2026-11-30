@@ -92,23 +92,63 @@ def empty_state(message: str = NO_DATA) -> html.Div:
     return html.Div(message, className="empty", role="status")
 
 
-def table_view(df: pd.DataFrame, columns: Sequence[tuple[str, str, str]], summary: str = "Show as table"):
-    """Collapsible table of the chart's numbers. columns: (field, header, kind: text|int|kes|pct|days)."""
-    fmt = {
-        "int": {"specifier": ",.0f"},
-        "kes": {"specifier": ",.2f"},
-        "pct": {"specifier": ".1f"},
-        "days": {"specifier": ".1f"},
-    }
-    cols = [
-        {"id": c, "name": name, **({"type": "numeric", "format": fmt[kind]} if kind in fmt else {})}
-        for c, name, kind in columns
-    ]
+TABLE_FORMATS = {"int": "{:,.0f}", "kes": "{:,.2f}", "pct": "{:.1f}", "days": "{:.1f}"}
+
+
+def _records(df: pd.DataFrame, columns: Sequence[tuple[str, str, str]]) -> list[dict]:
     records = df[[c for c, _, _ in columns]].astype(object).where(df.notna(), None).to_dict("records")
     for r in records:  # Decimal -> float for JSON
         for k, v in r.items():
             if v is not None and not isinstance(v, (str, int, float)):
                 r[k] = float(v) if hasattr(v, "as_tuple") else str(v)
+    return records
+
+
+def table_view(
+    df: pd.DataFrame,
+    columns: Sequence[tuple[str, str, str]],
+    summary: str = "Show as table",
+    *,
+    sortable: bool = False,
+):
+    """Collapsible table of the chart's numbers. columns: (field, header, kind: text|int|kes|pct|days).
+
+    A plain HTML table, formatted here: cheap to draw, so a tab with many charts stays fast
+    (measured at 1M rows: each hidden DataTable cost the browser drawing time). `sortable=True`
+    (the open main tables) uses a sortable DataTable instead.
+    """
+    records = _records(df, columns)
+    if not sortable:
+
+        def cell(value, kind):
+            if value is None:
+                text = "–"
+            elif kind in TABLE_FORMATS:
+                text = TABLE_FORMATS[kind].format(float(value))
+            else:
+                text = str(value)
+            return html.Td(text, className="num" if kind in TABLE_FORMATS else None)
+
+        table = html.Table(
+            className="plain-table",
+            children=[
+                html.Thead(
+                    html.Tr(
+                        [
+                            html.Th(name, className="num" if kind in TABLE_FORMATS else None)
+                            for _, name, kind in columns
+                        ]
+                    )
+                ),
+                html.Tbody([html.Tr([cell(r[c], kind) for c, _, kind in columns]) for r in records]),
+            ],
+        )
+        return html.Details(className="table-view", children=[html.Summary(summary), table])
+    fmt = {kind: {"specifier": spec.strip("{:}")} for kind, spec in TABLE_FORMATS.items()}
+    cols = [
+        {"id": c, "name": name, **({"type": "numeric", "format": fmt[kind]} if kind in fmt else {})}
+        for c, name, kind in columns
+    ]
     return html.Details(
         className="table-view",
         children=[
@@ -168,25 +208,10 @@ def text_on(fill: str) -> str:
     return INK if contrast(INK, fill) >= contrast("#ffffff", fill) else "#ffffff"
 
 
-def sequential_index(value: float, lo: float, hi: float) -> int:
-    """The ramp step (0 = lightest) for `value` on a lo..hi scale, in equal bins."""
-    t = 0.0 if hi <= lo else min(max((value - lo) / (hi - lo), 0.0), 1.0)
-    return min(int(t * len(SEQUENTIAL)), len(SEQUENTIAL) - 1)
-
-
 def sequential_colour(value: float, lo: float, hi: float) -> str:
-    return SEQUENTIAL[sequential_index(value, lo, hi)]
-
-
-def sequential_colorscale() -> list[list]:
-    """A stepped Plotly colour scale for z = step index with zmin=-0.5, zmax=n-0.5: index i lands
-    in the MIDDLE of band i, never on an edge, so the colour drawn is exactly SEQUENTIAL[i] and
-    the text colour chosen for it fits (a value on a band edge would be ambiguous)."""
-    n = len(SEQUENTIAL)
-    scale = []
-    for i, colour in enumerate(SEQUENTIAL):
-        scale += [[i / n, colour], [(i + 1) / n, colour]]
-    return scale
+    """The ramp step for `value` on a lo..hi scale, in equal bins (0 = lightest)."""
+    t = 0.0 if hi <= lo else min(max((value - lo) / (hi - lo), 0.0), 1.0)
+    return SEQUENTIAL[min(int(t * len(SEQUENTIAL)), len(SEQUENTIAL) - 1)]
 
 
 def fmt_int(n) -> str:

@@ -9,9 +9,7 @@ from webapp.views import funnel, marketing
 from webapp.views.components import (
     SEQUENTIAL,
     contrast,
-    sequential_colorscale,
     sequential_colour,
-    sequential_index,
     text_on,
 )
 
@@ -36,15 +34,11 @@ def test_every_heatmap_cell_prints_readable_text():
         assert contrast(text_on(colour), colour) >= 4.5, colour
 
 
-def test_the_colour_drawn_is_the_colour_the_text_was_chosen_for():
-    """Cells are drawn from their step index, which lands mid-band: never on an ambiguous edge."""
-    scale, n = sequential_colorscale(), len(SEQUENTIAL)
-    bands = list(zip(scale[::2], scale[1::2], strict=True))
-    for value in (0, 7, 33.3, 50, 50.0001, 66.6, 99, 100):  # 50 sits exactly on a band edge
-        i = sequential_index(value, 0, 100)
-        t = (i + 0.5) / n  # where Plotly places z = i with zmin -0.5 and zmax n - 0.5
-        drawn = [c for (lo, c), (hi, _) in bands if lo < t < hi]
-        assert drawn == [sequential_colour(value, 0, 100)], value
+def test_values_map_to_the_ramp_in_equal_bins():
+    assert sequential_colour(0, 0, 100) == SEQUENTIAL[0]
+    assert sequential_colour(100, 0, 100) == SEQUENTIAL[-1]
+    assert sequential_colour(-5, 0, 100) == SEQUENTIAL[0] and sequential_colour(250, 0, 100) == SEQUENTIAL[-1]
+    assert sequential_colour(50, 0, 100) == SEQUENTIAL[len(SEQUENTIAL) // 2]
 
 
 def test_ramp_runs_light_to_dark():
@@ -55,10 +49,14 @@ def test_ramp_runs_light_to_dark():
 
 
 def test_heatmap_rows_follow_the_channel_chart_with_unknown_last_and_every_cell_labelled():
-    fig = funnel.steps_figure(CHANNELS)
-    assert list(fig.data[0].y) == ["Referral", "TikTok", "Unknown"]
-    texts = [a.text for a in fig.layout.annotations]
-    assert len(texts) == 9 and texts[6] == "–"  # Unknown has no lead → application rate
+    grid = funnel.steps_grid(CHANNELS)
+    rows = grid.children[1].children
+    assert [r.children[0].children for r in rows] == ["Referral", "TikTok", "Unknown"]
+    cells = [c for r in rows for c in r.children[1:]]
+    assert len(cells) == 9 and cells[6].children == "–"  # Unknown has no lead → application rate
+    for c in cells:
+        if c.children != "–":  # the text colour drawn is the one chosen for that cell's colour
+            assert contrast(c.style["color"], c.style["backgroundColor"]) >= 4.5
 
 
 def test_the_finding_names_the_step_where_channels_differ_most():

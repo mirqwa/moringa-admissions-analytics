@@ -256,7 +256,7 @@ def test_finance_and_admin_get_revenue(app, user):
     assert response.status_code == 200
     body = response.get_data(as_text=True)
     assert "KES 107.2M" in body  # the Collected tile for the May 2026 intake
-    assert "107154654.87" in body  # and the exact figure in the table view
+    assert "107,154,654.87" in body  # and the exact figure, to the cent, in the table view
 
 
 def test_funnel_totals_on_screen(app):
