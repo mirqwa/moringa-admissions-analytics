@@ -32,8 +32,8 @@ Airflow with the weekly DAG, and serves:
 | | URL | Sign in |
 |---|---|---|
 | Dashboard | http://localhost:8050 | `viewer`, `finance` or `admin`; the password is the `DASHBOARD_*_PASSWORD` value in `.env` (`change-me` from the example) |
-| Airflow UI (the weekly DAG, runs, retries, task logs) | http://localhost:8080 | `admin`; the password is `AIRFLOW_ADMIN_PASSWORD` in `.env` |
-| PostgreSQL | localhost:5433 | `POSTGRES_*` in `.env` |
+| Airflow UI (the weekly DAG, runs, retries, task logs) | http://localhost:8080 | `admin`; the password is `AIRFLOW_ADMIN_PASSWORD` in `.env` (`change-me` from the example) |
+| PostgreSQL | localhost:5433 | `POSTGRES_USER` / `POSTGRES_PASSWORD` in `.env` (`moringa` / `change-me` from the example) |
 
 - **Run the pipeline again:** `docker compose run --rm pipeline`. It is idempotent: on the
   same files it changes nothing.
