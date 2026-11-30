@@ -89,6 +89,7 @@ ALL_CALLBACKS = [
     FUNNEL_TILES,
     [("funnel-chart", "children")],
     [("funnel-channel-chart", "children")],
+    [("funnel-trend-chart", "children")],
     [("funnel-time-chart", "children")],
     [("funnel-table", "children")],
     [
@@ -263,3 +264,101 @@ def test_no_sql_outside_the_data_access_layer():
         if p.name != "data_access.py" and sql.search(p.read_text())
     ]
     assert offenders == []
+
+
+# =============================================================================
+# Review improvements (28 Nov): channel filter, conversion by intake, matured cost
+# per enrolled, % collected labels
+# =============================================================================
+
+
+def test_channel_filter_narrows_the_funnel_and_marketing_but_not_revenue(ctx):
+    referral = da.Filters(channels=("Referral",))
+    totals = da.get_funnel_totals(referral, "viewer")
+    assert (totals["leads"], totals["paid"]) == (2214, 592)
+    time_all = da.get_time_to_convert(da.Filters(), "viewer")["applicants"].sum()
+    assert da.get_time_to_convert(referral, "viewer")["applicants"].sum() < time_all
+    facebook = da.get_marketing_by_channel(da.Filters(channels=("Facebook",)), "viewer")
+    assert list(facebook["channel"]) == ["Facebook"]
+    assert set(da.get_marketing_monthly(da.Filters(channels=("Facebook",)), "viewer")["channel"]) == {
+        "Facebook"
+    }
+    # Fees are not attributed to channels: revenue ignores the filter (and the tab says so).
+    revenue = da.get_revenue_by_intake(referral, "finance")["collected_kes"].sum()
+    assert revenue == Decimal("503103698.44")
+
+
+def test_channel_table_has_every_step_rate(ctx):
+    df = da.get_funnel_by_channel(da.Filters(), "viewer").set_index("channel")
+    row = df.loc["Referral"]
+    assert row["lead_to_application_pct"] == round(Decimal(100) * row["applications"] / row["leads"], 1)
+    assert row["admitted_to_paid_pct"] == round(Decimal(100) * row["paid"] / row["admitted"], 1)
+    assert df.loc["Unknown", "applications"] == 240 and df.loc["Unknown", "leads"] == 0
+
+
+def test_conversion_by_intake_marks_the_intakes_still_filling(ctx):
+    df = da.get_conversion_by_intake(da.Filters(), "viewer").set_index("intake_code")
+    assert list(df.index) == ["2026-01", "2026-03", "2026-05", "2026-07", "2026-09", "2026-11", "2027-01"]
+    # data as of 2026-11-20: 2026-11 started 11 days before, 2027-01 has not started
+    assert df.index[df["still_filling"]].tolist() == ["2026-11", "2027-01"]
+    may = df.loc["2026-05"]
+    assert (
+        may["lead_to_application_pct"],
+        may["application_to_admitted_pct"],
+        may["admitted_to_paid_pct"],
+    ) == (
+        Decimal("33.2"),
+        Decimal("70.1"),
+        Decimal("74.9"),
+    )
+
+
+@pytest.mark.parametrize(
+    ("as_of", "through"),
+    [
+        (date(2026, 11, 20), date(2026, 8, 1)),  # Sep ended 51 days before: still enrolling
+        (date(2026, 10, 30), date(2026, 8, 1)),  # Aug ended exactly 60 days before: counts
+        (date(2026, 12, 29), date(2026, 9, 1)),
+        (date(2026, 12, 31), date(2026, 10, 1)),
+    ],
+)
+def test_months_count_for_cost_per_enrolled_60_days_after_they_end(as_of, through):
+    assert da.enrolment_matured_through(as_of) == through
+
+
+def test_cost_per_enrolled_uses_matured_months_only(ctx):
+    fb = da.get_marketing_by_channel(da.Filters(channels=("Facebook",)), "viewer").iloc[0]
+    monthly = da.get_marketing_monthly(da.Filters(channels=("Facebook",)), "viewer")
+    matured = monthly[monthly["month"] <= date(2026, 8, 1)]
+    spend = matured["spend_kes"].dropna().sum()
+    assert fb["matured_spend_kes"] == spend
+    assert fb["cost_per_enrolled_kes"] == round(spend / fb["matured_enrolled"], 2)
+    assert fb["matured_enrolled"] < fb["enrolled"]  # Sep-Nov students are left out
+
+
+def test_new_views_on_screen(app):
+    finance = signed_in(app, "finance")
+    trend = call(finance, [("funnel-trend-chart", "children")]).get_json()
+    figure = trend["response"]["funnel-trend-chart"]["children"][0]["props"]["figure"]
+    hollow = [t for t in figure["data"] if t["line"].get("dash") == "dot"]
+    steps = {"Lead → application", "Application → admitted", "Admitted → paid"}
+    assert {t["name"] for t in figure["data"]} == steps
+    assert all(t["x"][-2:] == ["2026-11", "2027-01"] for t in hollow) and len(hollow) == 3
+    cpe = call(
+        finance,
+        [
+            ("marketing-cpl-chart", "children"),
+            ("marketing-cpe-chart", "children"),
+            ("marketing-unpaid", "children"),
+        ],
+    ).get_data(as_text=True)
+    assert "up to Aug 2026" in cpe
+    revenue = call(finance, REVENUE, {"channels": ["Referral"]}).get_data(as_text=True)
+    assert "50% collected" in revenue and "99% collected" in revenue  # 2026-11; 2026-03 (old fee)
+    assert "channel filter does not apply here" in revenue
+    assert "channel filter does not apply" not in call(finance, REVENUE).get_data(as_text=True)
+
+
+def test_filters_store_round_trip_includes_channels():
+    f = da.Filters.from_store({"channels": ["Referral", "Events"], "intakes": []})
+    assert f.channels == ("Events", "Referral") and f.intakes == ()

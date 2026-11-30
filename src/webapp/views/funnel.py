@@ -11,6 +11,8 @@ from webapp.views.components import (
     INK_SECONDARY,
     PRIMARY,
     SECONDARY,
+    SERIES,
+    SURFACE,
     bar_height,
     base_layout,
     chart_card,
@@ -40,11 +42,20 @@ def layout() -> html.Div:
                     ),
                     chart_card(
                         "Which first-touch channel converts best?",
-                        "Leads who became paying students, % of the channel's leads",
+                        "Leads who became paying students, % of the channel's leads;"
+                        " every step per channel in the table",
                         "funnel-channel-chart",
-                        note="Applicants with no lead record have no channel and are not shown here.",
+                        note="Applicants with no lead record have channel Unknown: they appear in the"
+                        " table, not in the chart (they have no leads to convert).",
                     ),
                 ],
+            ),
+            chart_card(
+                "Is the funnel steady from intake to intake?",
+                "Each step's conversion rate, by intake",
+                "funnel-trend-chart",
+                note="Hollow points and dotted lines: the intake started less than 60 days before the"
+                " data date (or has not started), so its rates are still rising.",
             ),
             chart_card(
                 "How long from first contact to applying, and from applying to paying?",
@@ -120,6 +131,60 @@ def channel_figure(df) -> go.Figure:
     return fig
 
 
+STEP_RATES = (
+    ("lead_to_application_pct", "Lead → application", PRIMARY),
+    ("application_to_admitted_pct", "Application → admitted", SECONDARY),
+    ("admitted_to_paid_pct", "Admitted → paid", SERIES[2]),
+)
+
+
+def trend_figure(df) -> go.Figure:
+    """Step rates per intake. Settled intakes: solid lines; intakes still filling: dotted, hollow."""
+    fig = go.Figure()
+    x = df["intake_code"].tolist()
+    filling = df["still_filling"].fillna(True).astype(bool).tolist()
+    first_filling = next((i for i, f in enumerate(filling) if f), len(x))
+    for column, name, colour in STEP_RATES:
+        y = to_float(df[column]).tolist()
+        settled = list(range(first_filling))
+        # the dotted part starts at the last settled point, so the line stays continuous
+        moving = list(range(max(first_filling - 1, 0), len(x))) if first_filling < len(x) else []
+        hover = "Intake %{x}<br>" + name + ": %{y:.1f}%<extra></extra>"
+        if settled:
+            fig.add_scatter(
+                x=[x[i] for i in settled],
+                y=[y[i] for i in settled],
+                mode="lines+markers",
+                name=name,
+                legendgroup=name,
+                line={"color": colour, "width": 2},
+                marker={"size": 8, "color": colour, "line": {"color": SURFACE, "width": 2}},
+                hovertemplate=hover,
+            )
+        if moving:
+            fig.add_scatter(
+                x=[x[i] for i in moving],
+                y=[y[i] for i in moving],
+                mode="lines+markers",
+                name=name,
+                legendgroup=name,
+                showlegend=not settled,
+                line={"color": colour, "width": 2, "dash": "dot"},
+                # the joining point is already drawn by the solid line: no second marker on it
+                marker={
+                    "size": [8 if filling[i] else 0 for i in moving],
+                    "color": SURFACE,
+                    "line": {"color": colour, "width": 2},
+                },
+                hovertemplate=hover.replace("<extra>", " (still filling)<extra>"),
+            )
+    base_layout(fig, height=320, x_title="Intake", y_title="Conversion (%)")
+    fig.update_xaxes(type="category", showgrid=False)
+    fig.update_yaxes(ticksuffix="%", rangemode="tozero", range=[0, 100])
+    fig.update_layout(legend={"traceorder": "normal"})
+    return fig
+
+
 def time_figure(df, step: str, title: str) -> go.Figure:
     """Median and 90th percentile days for one journey step ('apply' or 'pay'), per program."""
     df = df.sort_values("program_name", ascending=False)
@@ -176,7 +241,29 @@ def register(app: Dash) -> None:
                     ("applications", "Applications", "int"),
                     ("admitted", "Admitted", "int"),
                     ("paid", "Paid", "int"),
+                    ("lead_to_application_pct", "Lead → application %", "pct"),
+                    ("application_to_admitted_pct", "Application → admitted %", "pct"),
+                    ("admitted_to_paid_pct", "Admitted → paid %", "pct"),
                     ("lead_to_paid_pct", "Lead → paid %", "pct"),
+                ],
+                summary="Every step by channel",
+            ),
+        ]
+
+    @app.callback(Output("funnel-trend-chart", "children"), Input("filters", "data"))
+    def _trend(filters):
+        df = da.get_conversion_by_intake(da.Filters.from_store(filters), user_role())
+        if df.empty or df["lead_to_application_pct"].isna().all():
+            return empty_state()
+        return [
+            graph(trend_figure(df)),
+            table_view(
+                df,
+                [
+                    ("intake_code", "Intake", "text"),
+                    ("lead_to_application_pct", "Lead → application %", "pct"),
+                    ("application_to_admitted_pct", "Application → admitted %", "pct"),
+                    ("admitted_to_paid_pct", "Admitted → paid %", "pct"),
                 ],
             ),
         ]

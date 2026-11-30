@@ -10,6 +10,7 @@ from webapp import data_access as da
 from webapp.auth import user_role
 from webapp.views.components import (
     DE_EMPHASIS,
+    INK_SECONDARY,
     PRIMARY,
     SURFACE,
     bar_height,
@@ -28,8 +29,8 @@ def layout() -> html.Div:
     return html.Div(
         [
             html.P(
-                "Spend is recorded per month, not per intake or program: on this view only the date range"
-                " applies.",
+                "Spend is recorded per month and channel, not per intake or program: on this view only"
+                " the date range and channel filters apply.",
                 className="scope-note",
             ),
             html.Div(
@@ -139,6 +140,27 @@ def trend_figure(df) -> go.Figure:
     return fig
 
 
+def _cost_per_enrolled(paid) -> list:
+    """Matured first-contact months only: students from the latest months are still enrolling."""
+    through = da.enrolment_matured_through(da.data_as_of())
+    if through is None or paid["cost_per_enrolled_kes"].isna().all():
+        return [
+            empty_state(
+                "No month in this range has matured yet: students who first made contact in the last"
+                f" {da.MATURITY_DAYS} days are still enrolling. Widen the date range to earlier months."
+            )
+        ]
+    note = (
+        f"Counts first-contact months up to {through:%b %Y}. Later months are left out: their students"
+        f" are still enrolling (9 in 10 pay within {da.MATURITY_DAYS} days of first contact),"
+        " so their cost would look too high."
+    )
+    return [
+        graph(cost_figure(paid, "cost_per_enrolled_kes", "KES per enrolled student")),
+        html.P(note, className="note", style={"color": INK_SECONDARY}),
+    ]
+
+
 def register(app: Dash) -> None:
     @app.callback(
         Output("marketing-cpl-chart", "children"),
@@ -159,14 +181,15 @@ def register(app: Dash) -> None:
                 ("new_leads", "New leads", "int"),
                 ("enrolled", "Enrolled", "int"),
                 ("cost_per_lead_kes", "Cost per lead (KES)", "kes"),
-                ("cost_per_enrolled_kes", "Cost per enrolled (KES)", "kes"),
+                ("matured_enrolled", "Enrolled (matured months)", "int"),
+                ("cost_per_enrolled_kes", "Cost per enrolled, matured months (KES)", "kes"),
                 ("incomplete_months", "Months with missing spend", "int"),
             ]
             cpl = [
                 graph(cost_figure(paid, "cost_per_lead_kes", "KES per new lead")),
                 table_view(paid, columns),
             ]
-            cpe = [graph(cost_figure(paid, "cost_per_enrolled_kes", "KES per enrolled student"))]
+            cpe = _cost_per_enrolled(paid)
         if unpaid.empty:
             unpaid_body = empty_state()
         else:

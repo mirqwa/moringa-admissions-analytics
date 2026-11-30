@@ -56,7 +56,7 @@ make web             # dashboard on http://localhost:8050
 make test            # ruff: make lint
 ```
 
-The suite has 361 tests: unit tests for every cleaning rule, and integration tests that run the
+The suite has 371 tests: unit tests for every cleaning rule, and integration tests that run the
 real pipeline against throw-away databases and assert the final tables. They also cover the
 marts' golden figures, the dashboard's roles and speed, the Prefect retries, erasure, and the
 1M-row generator.
