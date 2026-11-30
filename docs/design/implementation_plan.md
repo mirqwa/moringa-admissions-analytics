@@ -552,3 +552,4 @@ Result: **341 tests pass** (6 new for erasure).
 | 2026-11-27 | 11: Performance at 1M rows | ✅ | 335 tests green; Q4 −23%, Q1 −27% from plan reading, no new indexes (measured); dashboard < 2 s at 1M; not committed yet |
 | 2026-11-27 | 12: Written deliverables | ✅ (jargon read-through pending) | 341 tests green; all documents written from the built system; erasure function added; design doc v0.3; not committed yet |
 | 2026-11-27 | 13: Final verification | ✅ on the working tree (commits, push, CI and recording pending) | Fresh copy → README → working stack; both roles checked in a browser; secrets scan clean; demo script run end to end |
+| 2026-11-28 | Review fix: file checks at extract | ✅ | 356 tests green; a truncated full export is refused (< 50% of the last full version), deltas are declared with --delta; wrong-shape files are no longer retried; migration 130; not committed yet |
