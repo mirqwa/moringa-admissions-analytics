@@ -1,10 +1,13 @@
 name: CI
 
 on:
-  # Pull requests are tested once (not again for the branch push); main is tested on merge.
+  # Every push, on every branch: lint, tests and the Docker build. A pull request shows the
+  # checks of its latest push. A newer push to the same branch cancels the older run.
   push:
-    branches: [main]
-  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lint-and-test:

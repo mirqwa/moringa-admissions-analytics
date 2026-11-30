@@ -16,16 +16,18 @@ PostgreSQL star schema, and from there to a Dash dashboard served by Flask.
 
 ## Setup and run
 
-**Requirements:** Git and Docker with Compose v2. Nothing else is needed to run it.
+**Requirements:** Git and Docker with Compose v2; nothing else is needed to run it. Allow
+**about 8 GB of free disk** (the images take about 3.5 GB, mostly Airflow's, and building needs
+room to unpack them) and **4 GB of memory** for Docker (the running stack uses about 1 GB).
 
 ```bash
 git clone <this repository> moringa-bi && cd moringa-bi
 cp .env.example .env               # placeholder secrets work locally (APP_ENV=development)
-docker compose up --build          # first build takes about 5 minutes
+docker compose up --build          # first start downloads about 3 GB: 5-15 minutes
 ```
 
 This starts the database, applies the migrations, runs the pipeline once (about 20 s), starts
-the weekly scheduler, and serves:
+Airflow with the weekly DAG, and serves:
 
 | | URL | Sign in |
 |---|---|---|
