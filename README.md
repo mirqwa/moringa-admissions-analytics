@@ -109,7 +109,7 @@ erasure, and the
 
 ```mermaid
 flowchart LR
-    F[CSV extracts<br/>data/raw] --> E[extract] --> R[(raw<br/>every file version)]
+    F[CSV extracts<br/>data/raw] --> E[extract] --> R[(raw<br/>file versions)]
     R --> T[transform<br/>clean · identify · pseudonymise] --> S[(staging)]
     T -. bad rows + reason .-> J[(ops.rejects)]
     T -. contact details .-> P[(pii.person_contact)]
@@ -121,7 +121,8 @@ flowchart LR
     O[Airflow DAG<br/>Mon 05:00 EAT] -. one task per step .-> E
 ```
 
-- **raw:** a copy of every distinct file version, as received.
+- **raw:** a copy of every distinct file version, as received. A version that is no longer
+  current for any record is removed 24 months later (retention, `config/pipeline.yaml`).
 - **staging:** cleaned rows plus pseudonymous person hashes. Rejected rows go to `ops.rejects`
   with a reason code.
 - **dw:** the star schema: four facts (lead, application, payment, campaign spend) and five
@@ -268,7 +269,8 @@ passes between tasks; the data passes through the database. One run at a time
    that month.
 4. Switch the dashboard over only after sign-off, then unpause the DAG.
 
-The raw layer keeps every file version, so any month can be replayed later.
+The raw layer keeps every file version until 24 months after it was superseded, and the
+daily backups keep older states, so any month in that window can be replayed later.
 
 ## Release and rollback
 
@@ -300,8 +302,10 @@ The raw layer keeps every file version, so any month can be replayed later.
    `webapp/auth.py: authenticate()` is the hook for an OIDC provider.
 3. **Week-over-week anomaly checks**, such as funnel rates or revenue moving more than a set
    %: the checks today validate each run on its own.
-4. **Automated retention:** delete raw files, rejects and old contact details on a schedule.
-   This is proposed in the governance doc but not built.
+4. **Retention for contact details and run logs:** superseded raw file versions (24 months)
+   and old rejects (12 months) are removed automatically after each run; deleting contact
+   details 24 months after a person's last activity, and run logs after 12 months, is still
+   only proposed in the governance doc.
 5. **Dated exchange rates:** one static rate (USD = 129) is used; the rate table already
    supports dated rows.
 6. **Deletions in the sources are not propagated:** a row missing from a later full export is

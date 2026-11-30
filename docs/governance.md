@@ -12,7 +12,7 @@ Data Protection Commissioner (ODPC, s.18). The principles in s.25 shape the desi
 |---|---|
 | **Data minimisation** | Contact details are stored in **one** table, `pii.person_contact`. The warehouse, the marts, the dashboard and the logs hold no names, emails or phones, only a pseudonymous `person_key`. The dashboard shows aggregates only. |
 | **Purpose limitation** | Contact data is used for one purpose: recognising the same person across the four systems. Analysts get the funnel, marketing and revenue figures without it (section 2). |
-| **Storage limitation / retention** (s.39) | *Proposed:* raw files kept for 24 months; run logs and rejects for 12 months; contact details deleted 24 months after a person's last activity unless they enrolled. Erasure on request is built (section 5). |
+| **Storage limitation / retention** (s.39) | *Built* (`retention` in `config/pipeline.yaml`, applied after every successful run): a raw file version is removed 24 months after it stopped being current (the newest full export is always kept); rejects after 12 months (the latest run's stay). *Proposed:* run logs kept 12 months; contact details deleted 24 months after a person's last activity unless they enrolled. Erasure on request is built (section 5). |
 | **Access control / confidentiality** | Database roles with grants per table (`bi_viewer`, `bi_finance`, `pii_admin`); secrets only in environment variables; every re-identification is logged. |
 | **Accuracy** | The cleaning rules normalise and validate; nothing is guessed, and doubtful rows are quarantined with a reason code. |
 | **Data protection by design** (s.41) | Pseudonymisation happens in the transform, before anything reaches the warehouse. |
