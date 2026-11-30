@@ -262,6 +262,21 @@ The raw layer keeps every file version, so any month can be replayed later.
 11. **Scale:** at 10× volume, refresh `mart_person_journey` for recent intakes only and
     partition `fact_lead` by month. Timings are from a laptop with default PostgreSQL settings.
 
+## About the commit history
+
+- **26–27 Nov:** the scaffold, source data, solution design, build plan and Stage 1 were
+  committed as they were made.
+- **27 Nov:** Stages 2–13 were built in one session in a local working copy, each stage behind
+  a test gate ([build plan and log](docs/design/implementation_plan.md)).
+- **28 Nov:** a review of the pipeline and dashboard produced three improvements.
+- **29–30 Nov:** that work was brought into this repository one component at a time, through
+  **pull requests #1–#12**. Each passed CI before it was merged with a merge commit: lint, the
+  full test suite and, from #6 on, a Docker smoke test of the whole stack. PRs #10–#12 are the
+  28 Nov review improvements.
+
+All dates are real. Each PR's description records what it brought in and how it was tested.
+CI also found a problem the local setup could not: pandas 3 on Python 3.12 (PR #5).
+
 ## Use of AI tools
 
 > *Draft for the author to edit: this is a personal statement.*
