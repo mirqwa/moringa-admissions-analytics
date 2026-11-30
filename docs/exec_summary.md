@@ -12,8 +12,9 @@ still owed. Each page shows when it was last updated, and warns in red if an upd
    heard of us through a referral became paying students (27%), and almost 1 in 4 from events
    (23%). For Facebook it was 1 in 8 (12%), and for TikTok 1 in 17 (6%). Referrals produced
    more paying students (592) than any other channel, at no advertising cost.
-2. **Paid channels differ four-fold in cost.** An enrolled student cost about **KES 5,400** in
-   Facebook advertising, **KES 11,500** on LinkedIn and **KES 20,100** on TikTok.
+2. **Paid channels differ more than threefold in cost.** An enrolled student cost about
+   **KES 4,900** in Facebook advertising, **KES 11,100** on LinkedIn and **KES 17,400** on TikTok
+   (enquiries up to August; later ones are still enrolling).
 3. **The funnel is steady.** In every intake from January to September 2026, about 1 in 3
    people who enquired applied, 7 in 10 applicants were offered a place, and about 3 in 4 of
    those paid. A sudden change in these rates is therefore worth investigating.

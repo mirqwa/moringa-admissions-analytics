@@ -10,9 +10,11 @@ gave you. **Revenue** is visible to finance users only.
   day the data runs to. A green badge means the last update worked. A **red banner** means the
   last update failed: you're seeing the previous week's figures, and the data team has already
   been alerted.
-- **Filters** (intake, program, date range) apply to every tab, and *Clear filters* resets them.
-  The date range selects intakes by their **start date**. On *Marketing efficiency* it selects
-  calendar **months**, because spend is recorded by month, not by intake.
+- **Filters** (intake, program, channel, date range) apply to every tab, and *Clear filters*
+  resets them. The date range selects intakes by their **start date**. On *Marketing efficiency*
+  it selects calendar **months**, because spend is recorded by month, not by intake. The
+  **channel** filter (the channel of a person's first contact) applies to the funnel and
+  marketing tabs; fees aren't attributed to channels, so the Revenue tab says when it is ignored.
 - Every chart has *Show as table* to see its exact numbers. *No data for these filters* means
   the filters exclude everything.
 - All money is in **Kenya shillings (KES)**. USD amounts are converted at 1 USD = 129 KES.
@@ -22,7 +24,8 @@ gave you. **Revenue** is visible to finance users only.
 | Chart | What it shows |
 |---|---|
 | How many leads become paying students? | The four stages and the share of each stage that reached the next |
-| Which first-touch channel converts best? | Leads who became paying students, as a % of the channel's leads |
+| Which first-touch channel converts best? | Leads who became paying students, as a % of the channel's leads; the table below it gives every step for each channel |
+| Is the funnel steady from intake to intake? | Each step's conversion rate per intake. Hollow points and dotted lines mark intakes that started less than 60 days ago (or haven't started): their rates are still rising |
 | How long from first contact to applying, and from applying to paying? | Median and 90th-percentile days per program |
 | Funnel by intake and program | All counts and step rates in one sortable table |
 
@@ -34,8 +37,8 @@ gave you. **Revenue** is visible to finance users only.
   no cost, rather than a cost of zero.
 
 ## Revenue (finance only)
-- **Collected and outstanding fees per intake**, with tiles for collected, outstanding, refunds
-  and unattributed payments.
+- **Collected and outstanding fees per intake**, with the share collected above each bar and
+  tiles for collected, outstanding, refunds and unattributed payments.
 - **Where did every source row and every shilling go?** This reconciliation table runs from the
   rows and money received in the files to the figures on the dashboard.
 
@@ -52,7 +55,7 @@ gave you. **Revenue** is visible to finance users only.
 | **Channel** | The channel of the person's **first** contact (first touch). The 240 applicants with no enquiry on record have channel *Unknown*. |
 | **Spend** | Campaign spend in KES, by the campaign's channel and the month it was spent. Months missing from the marketing sheet are left missing, not counted as zero. |
 | **Cost per lead** | Spend ÷ people whose first contact came through the channel, in the month of that contact. |
-| **Cost per enrolled student** | Spend ÷ enrolled applications whose person's first contact was the channel, in the month of that contact. |
+| **Cost per enrolled student** | Spend ÷ enrolled applications whose person's first contact was the channel, in the month of that contact. Only months that ended at least 60 days ago count: people who enquired more recently are still enrolling (9 in 10 pay within 60 days of first contact), so including them would make the cost look too high. The chart states the last month it counts. |
 | **3-month rolling average** | Spend of the last 3 months ÷ leads (or enrolled) of the same 3 months. It is not an average of three monthly costs, which a month with few leads would distort. |
 | **Collected** | Payments minus refunds, for the intake's applications, with duplicate transactions removed. |
 | **Expected** | For enrolled students, the program fee in effect on the **intake start date**. Software Engineering costs 210,000 KES from the March 2026 intake and 200,000 KES before it. For withdrawn students, what they kept (so they owe nothing). Other statuses owe nothing. |
