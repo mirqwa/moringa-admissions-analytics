@@ -77,6 +77,29 @@ def _require_resolved(conn: psycopg.Connection, temp: str, checks: dict[str, str
 # =============================================================================
 
 
+# Every date the facts and dimensions are about to reference (dim_date must contain them).
+_STAGED_DATES = """
+    SELECT min(d), max(d) FROM (
+        SELECT start_date AS d FROM staging.intakes
+        UNION ALL SELECT valid_from FROM staging.programs
+        UNION ALL SELECT created_date FROM staging.leads
+        UNION ALL SELECT applied_date FROM staging.applications
+        UNION ALL SELECT decision_date FROM staging.applications
+        UNION ALL SELECT payment_date FROM staging.payments
+        UNION ALL SELECT month FROM staging.campaign_spend
+    ) x
+"""
+
+
+def load_calendar(conn: psycopg.Connection, run_id: uuid.UUID) -> TableCounts:
+    """Add any missing days to dim_date (seeded for 2025-2027), so new dates never block a load."""
+    first, last = conn.execute(_STAGED_DATES).fetchone()
+    if first is None:
+        return TableCounts("dim_date", 0, 0, 0)
+    added = conn.execute("SELECT dw.extend_calendar(%s, %s)", (first, last)).fetchone()[0]
+    return TableCounts("dim_date", (last - first).days + 1, added, 0)
+
+
 def load_intakes(conn: psycopg.Connection, run_id: uuid.UUID) -> TableCounts:
     staged = conn.execute("SELECT count(*) FROM staging.intakes").fetchone()[0]
     return _upsert(
@@ -305,6 +328,8 @@ def load_applications(conn: psycopg.Connection, run_id: uuid.UUID) -> TableCount
             intake_key = EXCLUDED.intake_key, lead_id = EXCLUDED.lead_id,
             has_matching_lead = EXCLUDED.has_matching_lead, status = EXCLUDED.status,
             applied_date_key = EXCLUDED.applied_date_key, decision_date_key = EXCLUDED.decision_date_key,
+            -- the old status, kept only when this update changes it (sanity.status_regression)
+            previous_status = CASE WHEN f.status <> EXCLUDED.status THEN f.status END,
             _run_id = EXCLUDED._run_id, _updated_at = now()
         WHERE (f.person_key, f.program_key, f.intake_key, f.lead_id, f.has_matching_lead, f.status,
                f.applied_date_key, f.decision_date_key)
@@ -398,8 +423,10 @@ def load_spend(conn: psycopg.Connection, run_id: uuid.UUID) -> TableCounts:
 
 LoadStep = Callable[[psycopg.Connection, uuid.UUID], TableCounts]
 
-# Dimensions before the facts that reference them; applications before payments.
+# The calendar first, then dimensions before the facts that reference them;
+# applications before payments.
 LOAD_STEPS: Sequence[LoadStep] = (
+    load_calendar,
     load_intakes,
     load_programs,
     load_campaigns,
