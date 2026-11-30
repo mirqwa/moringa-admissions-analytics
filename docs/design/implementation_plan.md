@@ -1,8 +1,8 @@
 # Implementation Plan
 
-How the design (`design_document.pdf`, v0.2) will be built, **stage by stage**. Each stage ends with a **gate**: a set of checks that must pass before the next stage starts. A stage is committed only when its gate is green.
+How the design (`design_document.pdf`, v0.3 after the build) will be built, **stage by stage**. Each stage ends with a **gate**: a set of checks that must pass before the next stage starts. A stage is committed only when its gate is green.
 
-> Status: **Stage 1 complete** (GitHub CI run pending first push). Tick the boxes as each stage passes its gate.
+> Status: **Stage 13 verified on the working tree; commits, push and the GitHub CI run are pending (user's call)** (GitHub CI run and Stage 2 diagram render check pending). Tick the boxes as each stage passes its gate.
 
 ---
 
@@ -43,9 +43,10 @@ These come from the exploratory profiling done during design, using code separat
 | Payments: 8,990 raw = 8,526 loaded + 284 duplicates + 180 unknown student | reconciles |
 | Refund rows / refund total (KES) | 359 / −22,574,113.93 |
 | Collected revenue, attributed, net of refunds (KES) | 503,103,698.44 |
-| Collected revenue, May 2026 intake (KES) | 107,154,655 (±1) |
-| Campaign spend rows / total (KES) | 285 / 7,693,841.96 |
-| `FUTURE_DATE` issues / negative journey durations | 20 / 7 |
+| Collected revenue, May 2026 intake (KES) | 107,154,654.87 *(profiling said 107,154,655 ±1; exact value confirmed in Stage 5)* |
+| Campaign spend rows / total (KES) | 285 / **8,890,330.00** *(corrected in Stage 5: profiling misread `KSh. 39,000` as 0.39 KES in 42 rows)* |
+| `FUTURE_DATE` issues / negative journey durations | 20 / **0** *(corrected in Stage 5: profiling skipped the phone fallback; with it, all 7 apparent negatives belong to people whose first lead came earlier)* |
+| Rejects: `DUPLICATE_LEAD` (flagged) | 1,600 (20,000 lead records − 18,400 people) |
 
 ---
 
@@ -115,14 +116,26 @@ The estimate is above the brief's 8–12 hours. Stages 1–10 are the **core sli
 - `docs/data_model.md`: Mermaid ER diagram, naming conventions, data dictionary.
 
 **Gate**
-- [ ] Migrations apply cleanly to an empty database.
-- [ ] Constraint tests (integration). Each must be **rejected** by the database:
-  - an overlapping SCD2 program version;
-  - a refund with a positive amount;
-  - an application status outside the 5 accepted values;
-  - a fact row pointing to a missing dimension key.
-- [ ] Role test: `bi_viewer` cannot read `pii.person_contact` or revenue tables.
-- [ ] Manual: the Mermaid diagram renders and matches the DDL.
+- [x] Migrations apply cleanly to an empty database, and to the running Docker database (re-run applies nothing).
+- [x] Constraint tests (integration). Each is **rejected** by the database:
+  - [x] an overlapping SCD2 program version (`ExclusionViolation`);
+  - [x] a refund with a positive amount, and a wrong KES conversion;
+  - [x] an application status outside the 5 accepted values (including un-normalised `'Enrolled '`);
+  - [x] a fact row pointing to a missing dimension key, and a payment for an unknown application;
+  - [x] extra: decided application with no decision date; decision before application; two first-touch leads for one person; spend month not on the 1st; unknown reject reason; malformed person hash.
+- [x] Role tests: `bi_viewer` cannot read `pii.person_contact`, `ops.rejects` or `dw.fact_payment`; `bi_finance` can read payments; contact details only via `pii.reidentify()`, which logs who/when/why and refuses a reason shorter than 10 characters.
+- [x] Structure tests: every `dw` table states its grain; every foreign-key column is indexed; `dim_date` covers 2025-01-01 to 2027-12-31 (1,095 days).
+- [x] Extra: a test fails if the ER diagram in `docs/data_model.md` drifts from the database (9 tables, 79 columns).
+- [ ] Manual: view the Mermaid diagram (GitHub or VS Code preview) and confirm it renders. *Rendering it locally was blocked by a tool permission; the drift test confirms its content.*
+
+Result: **44 tests pass** (6 unit, 38 integration), none skipped.
+
+**Notes from the build** (deviations from the design, all recorded in `docs/data_model.md`)
+- No `bi_pipeline` role: the pipeline connects as the database owner, which already owns every table. Roles are `bi_viewer`, `bi_finance` (inherits viewer) and `pii_admin`.
+- `expected_fee_kes` is **not stored** on `fact_application`; the revenue mart calculates it from the program version and status, so it can't go stale.
+- Reason codes are a reference table (`ops.reason_code`) with descriptions, not a hard-coded list.
+- `fact_application.lead_id` is not a foreign key (127 point to leads that don't exist); `has_matching_lead` flags them. `fact_payment.application_id` **is** a foreign key.
+- Program validity is half-open: `valid_from` inclusive, `valid_to` exclusive.
 
 **Commits:** one per migration file, plus `docs(model): add ER diagram and data dictionary`
 
@@ -140,16 +153,26 @@ The estimate is above the brief's 8–12 hours. Stages 1–10 are the **core sli
 - `identity.py`: build identity keys and group records into people (email first, phone fallback).
 
 **Gate**
-- [ ] Unit tests use **real problem values copied from the data**, for example:
+- [x] Unit tests use **real problem values copied from the data**, for example:
   - `ULE.KIMANI7@MAILBOX.EXAMPLE` and `ule.kimani7+web@mailbox.example` → the same email.
-  - All 6 phone formats → `+254…`.
-  - `11-25-2025` → 25 Nov; `05/03/2026` → 5 Mar (day-first); `1 Dec 2025` → 1 Dec.
+  - All 6 phone formats → `+254…` (plus Safaricom `01…` numbers).
+  - `12-13-2025` → 13 Dec; `01/12/2025` → 1 Dec (ambiguous, day-first); `1 Dec 2025` → 1 Dec.
   - `FB_Jan_DS`, `facebook-data-science-2026-01`, `Facebook January - Data Science` → the same (channel, program, month).
-  - `KSh. 39,000` → 39,000 KES; `$387` → 49,923 KES.
-  - `' Enrolled '`, `ENROLLED` → `enrolled`; `CYBER`, `Cyber Security` → Cybersecurity.
-- [ ] Unknown inputs (unmapped program, unparseable date) return an explicit "invalid" result, never a silent guess.
-- [ ] Every distinct raw value in the real files maps successfully (a test loops over the real distinct values of program, source, status, currency and spend format).
-- [ ] `make test` runs the unit tests in under 5 s, with no database.
+  - `KSh. 39,000` → 39,000 KES; `$387` → USD; 387.60 USD → 50,000.40 KES.
+  - `' Enrolled '`, `ENROLLED` → `enrolled`; `CYBER`, `Cyber Security` → CYB.
+- [x] Unknown inputs (unmapped program, unparseable date, unknown campaign format, conflicting currency) raise `CleaningError` with a reason code, never a silent guess.
+- [x] Every distinct raw value in the real files cleans successfully: programs, sources, statuses, payment types, currencies, emails, phones, all dates, amounts, spend, and every lead campaign.
+- [x] Extra: lead campaigns split exactly as profiling found (10,995 paid / 2,949 offline / 6,056 none); every paid campaign joins to a campaign in the marketing sheet; campaign channel always equals the lead's source channel; the sheet has 25 campaigns × 12 months minus 15 missing.
+- [x] Extra: every reason code the code can raise exists in `ops.reason_code` (static check).
+- [x] Unit tests run in **0.5 s** with no database (144 unit tests). Full suite: **182 passed**.
+
+**Notes from the build**
+- Tests were written **alongside** each module rather than strictly before it.
+- New reason codes `BAD_EMAIL` and `BAD_PHONE` (migration `031_reason_codes_contact.sql`, applied). They are *flagged*, not quarantined: Stage 5 drops the bad field and keeps the row if the person can still be identified.
+- Offline campaigns (Open Day, Referral Program, …) are listed in `config/offline_campaigns.csv`, so a new free-text campaign is quarantined rather than silently treated as offline.
+- A month without a year resolves to the latest such month on or before the lead's created month. This needs no spend window, unlike the design's wording; the result is the same on this data.
+- Identity: an email-less record joins an emailed person only if its phone belongs to exactly one email; a phone shared by several emails is never merged (no guessing).
+- Program aliases include campaign-code tokens (`cs` → Cybersecurity, `ux` → UI/UX), all in `config/program_aliases.csv`.
 
 **Commits:** one per module (`feat(transform): normalise emails with plus-addressing`, …), each including its tests.
 
@@ -166,10 +189,21 @@ The estimate is above the brief's 8–12 hours. Stages 1–10 are the **core sli
 - `cli.py`: `moringa-pipeline run --steps extract`.
 
 **Gate**
-- [ ] Integration: raw row counts equal the golden raw counts.
-- [ ] Integration: values are byte-for-byte identical to the file (e.g. `"Ksh 50,500"` is still text, and leading zeros in phones are preserved).
-- [ ] Integration: a second run on the same files skips all of them; a run on a changed file loads only that file.
-- [ ] Manual: log output shows one JSON line per file with row counts.
+- [x] Integration: raw row counts equal the golden raw counts (20,000 / 6,000 / 8,990 / 285 / 5 / 7).
+- [x] Integration: values are identical to the file. Every row of all six files is compared in full; spot checks confirm `"Ksh 50,500"` stays text, `0109 428 614` keeps its leading zero, `'Enrolled '` keeps its trailing space, and both copies of duplicate T-88122 are kept.
+- [x] Integration: a second run skips every file; a changed file is loaded as a new batch beside the old one (append-only), and only that file is loaded.
+- [x] Extra: a header with a missing, extra, renamed or duplicated column fails loudly and loads nothing; reordered columns are accepted; a row with the wrong number of fields rolls back the whole file; a missing file fails.
+- [x] Extra: even if the skip check were bypassed, the database refuses to load the same file version twice (primary key on file hash + row number).
+- [x] CLI: `moringa-pipeline run --steps extract` writes JSON log lines, all carrying the same `run_id`, with `rows_in`, `rows_out` and `duration_ms` per file; it exits 1 and marks the run `failed` on error; an unknown step is refused.
+- [x] Manual: run twice against the Docker database. Run 1 loaded all six files in 0.6 s; run 2 skipped all six. `ops.source_file` and `ops.pipeline_run` show both runs.
+
+Result: **205 tests pass** (144 unit, 61 integration), none skipped.
+
+**Notes from the build**
+- The raw tables' columns are the single definition of each file's expected header (`sql/ddl/060_raw.sql`); the extractor reads them from the database rather than keeping a second list in code.
+- New table `ops.source_file` registers each loaded file version (hash, row count, run).
+- `pipeline/runs.py` creates and finishes `ops.pipeline_run` rows and writes `ops.step_log`. This was planned for Stage 7, but extract needs a run ID, so the minimal version came now; Stage 7 adds data-quality results and alerts.
+- Each file loads in its own transaction, so a failure in one file leaves earlier files loaded. That is safe because re-running skips them.
 
 **Commits:** `feat(extract): load source files into raw with lineage`, `feat(logging): structured logs with run id and row counts`
 
@@ -187,12 +221,27 @@ The estimate is above the brief's 8–12 hours. Stages 1–10 are the **core sli
 - pandera schemas for each staging table (types, not-null, accepted values).
 
 **Gate**
-- [ ] Integration (fixture): each seeded problem row ends up where the design says (merged, quarantined or fixed) with the right reason code.
-- [ ] Golden: rejects contain 284 `DUPLICATE_TXN`, 180 `UNKNOWN_STUDENT`, 20 `FUTURE_DATE`.
-- [ ] Golden: per-file reconciliation: raw rows = staging rows + merged + quarantined (payments 8,990 = 8,526 + 284 + 180).
-- [ ] Golden: 18,640 people in `staging.persons`.
-- [ ] pandera validation passes on real data; a deliberately broken DataFrame fails it.
-- [ ] Manual: browse `ops.rejects` and check that a few reasons and raw records make sense.
+- [x] Unit (fixture with one example of every problem): each row ends up where the design says (staged, merged, fixed, flagged or quarantined) with the right reason code. 24 tests cover leads, people, applications, payments, spend, erasure and reconciliation.
+- [x] Golden: rejects contain 284 `DUPLICATE_TXN`, 180 `UNKNOWN_STUDENT`, 20 `FUTURE_DATE` (plus 1,600 `DUPLICATE_LEAD` flags).
+- [x] Golden: per-file reconciliation: raw rows = staged + merged + quarantined (+ erased). Payments 8,990 = 8,526 + 284 + 180. A bug that loses a row raises `ReconciliationError` and stops the run.
+- [x] Golden: 18,640 people in `staging.persons`; revenue 503,103,698.44 KES; refunds −22,574,113.93 KES (359 rows); statuses 2,704 / 1,112 / 1,676 / 359 / 149.
+- [x] pandera validation passes on real data; five deliberately broken datasets each fail it with a clear message.
+- [x] Extra: re-running the transform produces byte-identical staging tables; contact details exist only in `staging.persons`; erasure suppression removes a person from every table and leaves no reject rows behind (rejects keep raw records); the transform refuses to run without `PII_HMAC_KEY` or without raw data.
+- [x] Manual: browsed `ops.rejects` on the Docker database: reasons, messages ("exact copy of row 36") and original records make sense.
+
+Result: **241 tests pass** (168 unit, 73 integration), none skipped. Transform of the real data takes 1.6 s.
+
+**Golden numbers corrected in this stage** (the pipeline was right; the design-time profiling script was wrong, as found by investigating rather than editing tests):
+- Campaign spend is **8,890,330.00 KES**, not 7,693,841.96: the profiling regex kept the dot in `KSh.` and read `KSh. 39,000` as 0.39 KES (42 rows).
+- Negative lead → application durations are **0**, not 7: the profiling skipped the phone fallback. ⚠️ Design document §2, §5 and §6.3 still say 7; to be corrected with the Stage 12 documents.
+- May 2026 revenue is exactly **107,154,654.87 KES** (profiling: 107,154,655 ±1, float).
+
+**Notes from the build**
+- Core logic is pure Python (`transform/staging.py`, no database); `transform/run.py` reads raw, validates, and writes staging + rejects in one transaction; `schemas.py` holds the pandera schemas.
+- New reason codes (migration `070_staging.sql`): `UNKNOWN_INTAKE`, `INCONSISTENT_DATES`, `DUPLICATE_KEY`.
+- People who asked to be erased are dropped silently (counted as "suppressed" in the reconciliation), because writing their rows to rejects would keep the data they asked us to delete.
+- Payments without an application ID fall back to the email, but only if it matches exactly one application.
+- Fixed a logging bug found by the full test run: the logger held on to a closed stderr stream; it now looks up `sys.stderr` on every write.
 
 **Commits:** `feat(transform): build staging tables from raw`, `feat(transform): quarantine problem rows with reason codes`, `feat(quality): pandera schemas for staging`
 
@@ -211,12 +260,27 @@ The estimate is above the brief's 8–12 hours. Stages 1–10 are the **core sli
 - The whole load runs in one transaction.
 
 **Gate**
-- [ ] Golden: every warehouse number in the golden table matches.
-- [ ] **Idempotency:** run twice; a table-by-table checksum (row count + hash of all rows) is identical after both runs.
-- [ ] **Incremental:** load a fixture file containing 1 changed lead (new `updated_at`) and 1 new lead; exactly 1 row is updated and 1 inserted, and nothing else changes.
-- [ ] **SCD2:** a fixture fee change produces a closed old version and a new current version, with no overlap.
-- [ ] **Atomic:** an error injected half-way through the load leaves the warehouse exactly as before.
-- [ ] Manual: `SELECT * FROM dw.dim_program` shows the SE → Full-Stack SE history.
+- [x] Golden: every warehouse number in the golden table matches: 18,640 people (and contacts), 20,000 leads (18,400 first-touch), 6,000 applications with the exact status split, admitted 4,175, paid 3,063, 8,526 payments, revenue 503,103,698.44, refunds 359 / −22,574,113.93, May 2026 107,154,654.87, spend 285 / 8,890,330.00.
+- [x] **Idempotency:** a second full run inserts and updates nothing; a fingerprint of every row of all nine warehouse tables (including `_run_id` and `_updated_at`) is identical.
+- [x] **Incremental:** a delta `leads.csv` with 1 changed lead and 1 new lead → exactly 1 lead updated and 1 inserted, 1 person updated and 1 inserted; applications, payments and programs unchanged; only those 2 leads carry the new run ID.
+- [x] **SCD2:** a delta `program_fees.csv` with a new Data Science fee from 2026-09-01 closes the old version (kept, not overwritten) and opens a new current one; the 2026-07 intake keeps the old fee and the 2026-09 intake gets the new one.
+- [x] **Atomic:** a crash after two tables were written leaves all nine warehouse tables exactly as before.
+- [x] Extra: a staging row whose key resolves to nothing (e.g. an unknown campaign) stops the load with a clear message ("1 row(s) in resolved_leads: campaign not found") instead of being silently dropped by a join.
+- [x] Manual: `dw.dim_program` on the Docker database shows Software Engineering closed on 2026-03-01 and Full-Stack Software Engineering current; all 316 applications of the 2026-03 intake use the new version (fee 210,000) although most forms still said "Software Engineering".
+- [x] Manual: two full runs on the Docker database. Run 1 inserted everything in 4.5 s; run 2 found every row unchanged.
+
+Result: **252 tests pass** (168 unit, 84 integration), none skipped. Full suite: 2 min 20 s.
+
+**Changes to earlier stages, made here**
+- **Incremental support needed a transform change.** Stage 5 read only the newest file of each source, so a delta file containing 2 leads would have produced a staging table of 2 leads, with identity and first-touch computed without the person's other leads. The transform now reads the **current state** of each source: for every natural key, the rows from the newest file version that contains it (`SOURCE_KEYS` in `transform/run.py`). Full snapshots and delta files both work.
+- Migration `080_load_support.sql`: rejects record the file version (`file_hash`), since two versions of a file can both have a row 5; the program no-overlap rule became deferrable, so the SCD2 merge can close the old version and insert the new one before the rule is checked at commit.
+
+**Notes from the build**
+- Every table uses the same pattern: resolve keys into a temporary table, refuse to continue if any did not resolve, then upsert with `ON CONFLICT … DO UPDATE … WHERE (row) IS DISTINCT FROM (new)`. Unchanged rows are never written.
+- The first-touch/latest flags are protected by unique indexes checked row by row, so when a flag moves to another lead the old flags are switched off first.
+- Known limitation (documented in `load.py`): rows that disappear from a later file are not deleted, because the extracts don't say whether a file is a snapshot or a delta. People are deleted only through the erasure process.
+- **Found for Stage 7:** a run killed from outside (here, by a broken log pipe during my manual check) stays `running` forever in `ops.pipeline_run`. Stage 7 must mark stale runs as failed, or the dashboard would show "running" indefinitely.
+- The test suite now takes over 2 minutes, because several tests build a fully loaded database. If it becomes a problem, build the loaded database once and clone it with `CREATE DATABASE … TEMPLATE`.
 
 **Commits:** `feat(load): upsert dimensions with SCD2 programs`, `feat(load): idempotent fact upserts`, `test(load): idempotency and incremental loads`
 
@@ -232,13 +296,36 @@ The estimate is above the brief's 8–12 hours. Stages 1–10 are the **core sli
 - `ops.pipeline_run` + `ops.step_log`: start and end, status, row counts per step.
 - `alerts.py`: post to `SLACK_WEBHOOK_URL` if set; otherwise write to `ops.alert` and the log.
 - `cli.py`: full run (`extract → transform → load → checks`), exit code ≠ 0 on failure.
+- Stale runs: a run still `running` long after it started (process killed) is marked `failed` at the start of the next run. *(Added in Stage 6.)*
 
 **Gate**
-- [ ] Golden: a clean run passes all critical checks. The expected warnings appear (15 missing campaign-months, 7 negative durations).
-- [ ] Integration: a **broken fixture** (a payment pointing to a deleted application, or an unknown status) makes the run fail with exit code ≠ 0; the warehouse is unchanged; an alert row is written; the alert payload names the failed check.
-- [ ] Integration: a stub Slack webhook (local HTTP test server) receives the alert JSON.
-- [ ] Freshness check flags a run whose `as_of` date is 20 days after the newest data.
-- [ ] Manual: `ops.pipeline_run` shows the success and the failure, with row counts.
+- [x] Golden: a clean run passes all critical checks. The expected warnings appear: `sanity.missing_campaign_months` = 15 is the only check that does not pass; `sanity.negative_durations` = 0.
+- [x] Integration: a **broken fixture** (next week's files: one lead legitimately changed, one application with the unknown status "Deferred") makes `moringa-pipeline run` exit 1. A fingerprint of all nine warehouse tables is unchanged, so even the good lead change was not published. The run is `failed` with "accepted_values: observed 1" in its error and its row counts kept; an alert row is written and names the failed check.
+- [x] Integration: a stub Slack webhook (local HTTP server) receives the alert JSON. Without a webhook the alert is logged and stored as `log_only`; an unreachable webhook does not raise and is stored as `delivered = false`.
+- [x] Freshness: 7 days late passes, 10 days late is a warning, 20 days late fails the run (critical).
+- [x] Extra: each critical check is proven to catch its own problem (one deliberate breakage per check, rolled back afterwards).
+- [x] Extra: a run left `running` by a dead process is marked failed by the next run; a second run while one is in progress is refused before anything is recorded.
+- [x] Manual: on the Docker database, `ops.pipeline_run` shows the clean run (`succeeded`, 16 checks passed, 1 warning), and a run with `--as-of 2026-12-10` (`failed`: `freshness.leads` 22 days, `freshness.payments` 20 days) with its alert. The 20 applications whose dates that run had made valid still have no applied date, so the load really was rolled back. The two runs stuck since Stage 6 are now `failed` ("abandoned").
+
+Result: **280 tests pass** (180 unit, 100 integration), none skipped. Full suite: 1 min 56 s.
+
+**What was built**
+- `quality.py`: 17 checks, each one SQL query returning one number, with a warning and/or a critical threshold. They run **inside the load transaction just before commit** (`load_warehouse(before_commit=...)`), so they see the new data and a critical failure rolls the load back. Results go to `ops.dq_result`.
+- `alerts.py`: Slack webhook (standard library `urllib`, no new dependency) with fallback to the log; every alert is stored in `ops.alert`. Delivery never raises, so a Slack outage cannot hide the original error.
+- `orchestrate.py`: one run end to end (`execute_run`), shared by the CLI now and the Prefect flow in Stage 10. `cli.py` is now a thin wrapper; `checks` is a step of its own (alone, it inspects the warehouse and changes nothing).
+- Run lock: a PostgreSQL advisory lock held for the whole run. PostgreSQL releases it when the session ends, even if the process is killed, so the run holding it knows any other `running` run is dead. No time threshold to guess.
+
+**Decisions made here** (to carry into the design doc in Stage 12)
+- **Accepted values are critical even for one row.** A new status, program, channel, campaign or currency is an upstream change that needs a decision, usually one line in a `config/*.csv` alias file. Quarantining it quietly every week would shrink the funnel without anyone noticing. Constraints already guarantee accepted values *inside* `dw`; the check counts rows quarantined for an unaccepted value.
+- **Reject rate: warning above 5%, critical above 20%.** The design had a warning only. A much higher rate usually means the file format changed, and publishing a dashboard missing a fifth of a file would mislead.
+- **Overpayment tolerance of 10 KES.** 238 enrolled students appear to pay above the fee, all by 0.15–1.68 KES and all paying in USD: rounding at each payment's exchange rate, not overpayment.
+- **Alerts on failure only.** Warnings are stored in `ops.dq_result` and summarised on the run; the dashboard shows them (Stage 9). Alerting on the 15 known missing campaign-months every Monday would teach people to ignore alerts.
+- Not re-checked in SQL because the database already guarantees them: not-null and unique keys, foreign keys, accepted values inside `dw`. Staging is validated by pandera.
+- Money reconciliation (raw KES = reported + duplicates + unattributed): the row counts reconcile (`reconciliation.transform`), and the load is checked to carry every staged amount unchanged (`reconciliation.load`). The KES total of the 180 unattributed payments is reported in the revenue mart (Stage 8, assumption C-2).
+
+**Changes to earlier stages, made here**
+- **A re-sent older file now becomes current again** (migration `090_source_file_last_seen.sql`). Extract skips a file version whose hash is already in raw, and the transform took the version loaded most recently as current. So after a broken file, re-sending last week's good file would have been skipped and the broken version would have stayed current for ever. Every delivery now stamps `last_seen_at`, and the most recently *delivered* version wins. Regression test: good → broken → good re-sent.
+- `run_checks` treats "no row" like NULL ("not applicable"): found by the abandoned-run test, on an empty warehouse.
 
 **Commits:** `feat(quality): sql data-quality checks with severities`, `feat(ops): pipeline run log`, `feat(alerts): slack webhook with fallback`
 
@@ -254,13 +341,30 @@ The estimate is above the brief's 8–12 hours. Stages 1–10 are the **core sli
 - Refresh step added to the pipeline after the checks pass.
 
 **Gate**
-- [ ] Golden: Q1 totals give 18,400 leads → 6,000 applications → 4,175 admitted → 3,063 paid.
-- [ ] Golden: Q3 for May 2026 = 107,154,655 KES collected; total attributed = 503,103,698.44.
-- [ ] Q2: spend total equals 7,693,841.96 KES; unpaid channels show NULL cost, not 0; rolling average checked by hand for one channel.
-- [ ] Q4: medians and P90s are non-negative; 7 excluded people are counted.
-- [ ] Q5: returns one survivor per duplicated email, the one with the latest `updated_at` (checked against a fixture).
-- [ ] Marts equal the corresponding queries (a test compares them row by row).
-- [ ] Manual: read each query top to bottom; it should be explainable line by line.
+- [x] Golden: Q1 totals give 18,400 leads → 6,000 applications → 4,175 admitted → 3,063 paid (28 rows: 7 intakes × 4 programs). Every step conversion equals count ÷ previous count.
+- [x] Golden: Q3 for May 2026 = 107,154,654.87 KES collected; total attributed = 503,103,698.44; refunds −22,574,113.93; outstanding never below 0.
+- [x] Q2: spend total equals 8,890,330.00 KES; unpaid channels show NULL cost, not 0; rolling average checked by hand for Facebook, March 2026: (206,000 + 132,500 + 208,500) / (331 + 288 + 332) = 575.18 KES per lead, and recomputed in Python for every row; missing campaign-months total 15, the same as the data-quality warning.
+- [x] Q4: medians and P90s are non-negative; excluded (negative) durations are counted (0 on this data).
+- [x] Q5: 1,530 people with duplicates, 1,600 records dropped (= `DUPLICATE_LEAD`); the survivor equals the pipeline's own `is_latest` choice for every person; a hand-built fixture checks the tie rule (same `updated_at` → later created date wins).
+- [x] Marts equal the corresponding queries (Q2 row by row; Q1, Q3, Q4 after rolling the mart up).
+- [x] Extra: money marts are readable by `bi_finance` only (tested with `SET ROLE`); a failed run publishes nothing (marts' fingerprint unchanged in the Stage 7 broken-file test).
+- [ ] Manual (you): read each query in `sql/queries/` top to bottom; it should be explainable line by line.
+
+Result: **303 tests pass**, none skipped. Full suite: 2 min 1 s. On the Docker database the publish step refreshes all five marts in 0.9 s.
+
+**What was built**
+- `sql/queries/q1_funnel.sql` … `q5_duplicate_leads.sql`: each starts with the metric definitions it implements (design section 5).
+- `sql/ddl/100_marts.sql` (the plan said `060_marts.sql`; 060 was taken by raw): five materialised views with unique indexes, two helper views (`v_program`, `v_first_touch`), grants.
+- `pipeline/publish.py` and a `publish` step: all marts refreshed in one transaction after the load committed, so the dashboard switches from the old set to the new set at once.
+- Reject details now carry `amount_kes` for unattributed (`UNKNOWN_STUDENT`) and duplicate (`DUPLICATE_TXN`) payments, so `mart_reconciliation` can total them: **payments.csv sums to 533,060,717.80 KES = 503,103,698.44 reported + 18,250,013.18 duplicates + 11,707,006.18 unattributed** (C-2; input for the Finance-gap answer in Task 5.2).
+
+**Decisions made here**
+- **Programs are grouped by lineage code** and shown under the current name: Software Engineering and Full-Stack Software Engineering are one row, while the fee still comes from the version valid at the intake start.
+- **Rolling averages are volume-weighted**: 3-month spend ÷ 3-month leads, not the average of three monthly ratios, so a month with few leads can't swing it. A dense channel × month grid makes "last 3 rows" mean "last 3 months".
+- **Cost per enrolled excludes the 115 enrolled students with no lead record**: they have no channel to charge the spend to (they appear as channel "Unknown" in the funnel).
+- **Q5 partitions by person, not by email**: the normalised email never leaves `pii.person_contact`, and `person_hash` is the HMAC of it, so the query runs without personal data.
+- **Outstanding is exact**: fully paid intakes show a few KES outstanding (e.g. 8.48 for 2026-01) from USD rounding. The dashboard rounds to whole KES; no tolerance in the definition.
+- Q4 reports each applicant under the program of their first application; applicants with no lead have no days-to-apply (left out, not counted as negative).
 
 **Commits:** one per query, then `feat(mart): materialised views for dashboard`
 
@@ -280,12 +384,32 @@ The estimate is above the brief's 8–12 hours. Stages 1–10 are the **core sli
 7. Flask-Login with `viewer` / `finance` / `admin`; the Revenue tab and its callbacks are blocked for non-finance users; matching database role per user.
 
 **Gate**
-- [ ] Unit: each `data_access` function returns the expected columns for a sample filter (against the test database).
-- [ ] Integration (Flask test client): `/dashboard/` redirects to login when logged out; a `viewer` gets 403 on revenue callbacks; a `finance` user gets data.
-- [ ] Golden: funnel totals and May 2026 revenue on screen match Stage 8.
-- [ ] Each view renders in **<2 s** (timed in the browser and in a test that times the data calls).
-- [ ] Manual walkthrough: every chart has a title, labelled axes and units; a filter combination with no data shows the empty message; the pipeline-failed banner shows when the last run failed.
-- [ ] No SQL outside `data_access.py` (checked with a `grep` in CI).
+- [x] Each `data_access` function returns the expected columns for a sample filter (against a test warehouse).
+- [x] Flask test client: `/dashboard/` redirects to login when signed out (Dash's background requests get 401); a `viewer` gets 403 on every revenue callback and has no Revenue tab; `finance` and `admin` get data. Also: wrong password → 401, missing form token → 400, `next=//evil.example` never redirects off-site.
+- [x] Defence in depth: the data layer running as `bi_viewer` is refused the revenue marts by PostgreSQL itself.
+- [x] Golden: funnel tiles show 18,400 / 6,000 / 4,175 / 3,063 (32.6% of leads … 73.4% of admitted); the Revenue view for the May 2026 intake shows KES 107.2M, with 107,154,654.87 exact in the table view.
+- [x] Every view's data in **< 2 s** uncached (test); measured 6–110 ms per callback against the Docker database.
+- [x] Empty state: a filter combination with no data shows "No data for these filters" in every chart.
+- [x] Pipeline-failed banner: a failed latest run turns the header red ("Last refresh failed at …: showing data from …").
+- [x] No SQL outside `data_access.py` (a test scans `src/webapp/`, so CI enforces it).
+- [x] Manual (screenshots, headless Chrome, as finance and as viewer): every chart has a question as its title, labelled axes and units; no overlaps or clipping after fixes.
+- [ ] Manual (you): click through in a real browser (`make web`, sign in with the passwords in `.env`), try the filters, and time a tab switch.
+
+Result: **323 tests pass**, none skipped. Full suite: 2 min 17 s.
+
+**What was built**
+- `webapp/app.py`: `create_app()` factory with `/health`, security headers, session cookie settings; refuses to start without a real `FLASK_SECRET_KEY`.
+- `webapp/auth.py`: Flask-Login, three demo accounts from `.env`, CSRF-protected login form, `authenticate()` as the single SSO hook point, a request guard that answers 403 to revenue callbacks for non-finance users.
+- `webapp/data_access.py`: one function per chart, marts only, bound parameters, `SET LOCAL ROLE` per query (viewer → `bi_viewer`, finance/admin → `bi_finance`), cached per (function, filters, role, latest successful run).
+- `webapp/dashboard.py` + `views/`: header (last refreshed in EAT, run status, red banner on failure), one filter row stored in `dcc.Store`, three tabs, `dcc.Loading`, empty states, "Show as table" under every chart.
+- Charts follow the validated palette and mark specs (thin bars with rounded ends, 2px lines, ringed markers, hairline grids, no dual axes): cost per lead and cost per enrolled are two charts, not one with two scales; the monthly trend is small multiples (one per paid channel) instead of five tangled lines.
+
+**Decisions made here**
+- **The date range filters intake start dates** (funnel, revenue) **and calendar months** (marketing). Spend has no intake or program, so on the Marketing tab only the date range applies; the tab says so.
+- **Money stays `Decimal`** from the database to the table views (`coerce_float=False`); charts convert to float only to draw. Found by the golden test.
+- **Users from environment variables** (hashed at startup) rather than a users table: enough for a demo, and the SSO hook replaces it.
+- **Known limitation:** Dash warns that `dash_table.DataTable` will leave Dash's built-in components in a future major version (replacement: `dash-ag-grid`). It works in Dash 4; listed in the README's limitations.
+- The cache is per process (`SimpleCache`); with several web workers, use Redis (one setting).
 
 **Commits:** one per numbered build step above.
 
@@ -302,10 +426,33 @@ The estimate is above the brief's 8–12 hours. Stages 1–10 are the **core sli
 - CI: add the `docker build` step.
 
 **Gate**
-- [ ] From a fresh clone: `cp .env.example .env && docker compose up --build` → dashboard reachable with data, without any other step.
-- [ ] `docker compose run pipeline` a second time: success, no data changes (idempotency again, now in containers).
-- [ ] Forced failure (stop `db` during a run): Prefect retries as configured, then marks the run failed and fires the alert hook.
-- [ ] CI: lint + tests + Docker build all green.
+- [x] From a fresh clone (the files Git tracks, copied to an empty folder): `cp .env.example .env && docker compose up --build` → first run succeeds in ~18 s, dashboard healthy with data (signed in over HTTP: funnel 18,400 / 6,000 / 4,175 / 3,063, May 2026 revenue KES 107.2M, 22–84 ms), Prefect UI up. Build ~5–6 min the first time.
+- [x] `docker compose run --rm pipeline` a second time: success, no warehouse row inserted or updated.
+- [x] Forced failure, database stopped: the connect task is retried 3 times, the flow ends Failed in Prefect, and the on_failure hook raises the alert.
+- [x] Forced failure, connection lost mid-run (test: the run's session is killed after the transform): the load's retry reconnects, takes the run lock again and finishes the same run. Also seen live: a database restart during start-up was retried and the run succeeded.
+- [x] Schedule: the `weekly` deployment is active with cron `0 5 * * 1`, Africa/Nairobi; Prefect has queued Mon 30 Nov, 7 Dec and 14 Dec 2026 at 05:00 EAT.
+- [x] Tests (Prefect test server): full flow run + idempotent second run; a flaky extract succeeds on the 3rd attempt; a failed data-quality check is not retried and is alerted exactly once; an unreachable database is tried 4 times and alerted by the hook.
+- [ ] CI on GitHub: new `docker` job (build, start from `.env.example`, first run succeeds, dashboard health, idempotent second run). Its commands were run locally; the job itself runs once the repository is pushed.
+
+Result: **330 tests pass**, none skipped. Full suite: 4 min 33 s (the Prefect flow tests take ~1.5 min).
+
+**What was built**
+- `orchestrate.py` refactored into `PipelineRun`: one method per step, shared by the CLI and the flow, and able to reconnect and re-take the run lock when a retried step finds its connection broken.
+- `pipeline/flow.py` (`moringa-flow run | serve`): Prefect 3 flow, one task per step with the retry policy now in `config/pipeline.yaml` (connect 3×30 s, extract 3×5 min, transform 0, load 2×2 min but never after a failed check, publish 2×2 min, notify 3×30 s). `PIPELINE_RETRY_DELAY_SECONDS` shortens every delay for tests and demos.
+- Dockerfile: multi-stage, non-root (uid 10001), no source data in the image (mounted read-only).
+- `docker-compose.yml`: db → migrate → prefect-server → pipeline (one run, then exits) + scheduler + web (gunicorn, 2 workers, health check). Web starts without waiting for the first run and says "No successful pipeline run yet" until it publishes (tested).
+
+**Problems found and fixed**
+- **Prefect could not run any flow**: Prefect 3.8.8 does not cap FastAPI, and FastAPI 0.155 removed an argument Prefect's server uses. Bisected: 0.154 is the newest that works. Pinned `fastapi<0.155` with the reason in `pyproject.toml`.
+- **Prefect's temporary in-process server cannot schedule** ("Cannot schedule flows on an ephemeral server"): the weekly run would never have fired. Added a `prefect-server` service; it also gives a UI with every run's retries (http://localhost:4200). This replaces the design's "no Prefect server" choice (README/design update in Stage 12).
+- Prefect's anonymous usage telemetry caused "database is locked" errors in its local SQLite: turned off (`PREFECT_SERVER_ANALYTICS_ENABLED=false`), so nothing leaves the containers either.
+- The Prefect UI 404'd: the server writes a UI build into site-packages, read-only for the non-root user; it now writes to its volume.
+- `cp .env.example .env` gave a web app that refused to start (placeholder secret). New `APP_ENV`: `development` (default) accepts the placeholders with a loud warning; `production` refuses to start while any is still `change-me`.
+- Seen while testing: a second run started while another was running was refused by the run lock and alerted by the hook, as designed.
+
+**Notes**
+- Docker installed as a snap cannot mount folders under `/tmp`: keep the project in your home folder.
+- The image is 617 MB, mostly Prefect's server dependencies; a lighter `web` image is possible later (README limitations).
 
 **Commits:** `feat(flows): prefect weekly flow with retries`, `build: dockerfile and full compose stack`, `ci: add docker build`
 
@@ -322,9 +469,19 @@ The estimate is above the brief's 8–12 hours. Stages 1–10 are the **core sli
 - `docs/performance.md`: before/after plans, timings, and the 5–8 line explanation of trade-offs (write cost, storage, refresh, staleness).
 
 **Gate**
-- [ ] `perf` database has ≥1,000,000 rows in the largest fact.
-- [ ] Before and after plans are saved in `sql/perf/` and the improvement is reported with numbers.
-- [ ] Dashboard pointed at `perf`: every view still renders in <2 s.
+- [x] `perf` database has ≥1,000,000 rows in the largest fact: `fact_lead` 1,000,000 (932,000 people, 300,000 applications, 426,300 payments; 735 MB, built in 2 min 20 s by `make perf-data`).
+- [x] Before and after plans are saved in `sql/perf/before/` and `sql/perf/after/`, and the improvement is reported with numbers: slowest query Q4 1.60 s → 1.23 s (−23%), Q1 1.34 s → 0.97 s (−27%), identical results.
+- [x] Dashboard pointed at `perf` (gunicorn + headless Chrome, cold cache, 3 runs): Funnel 1.2–1.6 s including the page load, Marketing 0.27 s, Revenue 0.11 s. The same as on the real data: the marts make it independent of volume.
+
+Result: **335 tests pass** (5 new: the generator at 3 copies keeps every rate, cost and median, and the tuned queries agree with the marts).
+
+**Notes from the build**
+- **Cause, found from the plan:** `row_number() … WHERE rn = 1` cannot be estimated (1,500 rows guessed for 300,000), so the planner chose a nested loop with 300,000 `fact_lead` lookups. `DISTINCT ON` fixes the estimate. Q1's per-application `EXISTS` became a set of paid applications joined once.
+- **No indexes added, by measurement:** three covering indexes gave index-only scans but saved < 7% on these full-population aggregates, which doesn't pay for slower upserts. `work_mem` 32 MB gave nothing.
+- Fixes applied to the query files and, through the new migration `110_tune_marts.sql`, to `mart_funnel` and `mart_person_journey` (100 is already applied; the runner refuses edited migrations). `EXCEPT ALL` both ways gives 0 differing rows. Weekly refresh 7.9 s → 7.4 s.
+- **Separate perf instance** (`db-perf`, compose profile `perf`, port 5434): the first attempt in the dev instance filled the root disk (Docker's data, 16 MB left) and crashed it. Nothing was lost; old moringa image builds were removed to recover. `PERF_DATA_DIR` can put the data on another disk.
+- **Docker `/dev/shm`:** the default 64 MB breaks parallel hash joins at this size, so `shm_size: 256mb` is now set on `db` and `db-perf`.
+- Data is copied from the real cleaned warehouse ×50, not invented, so distributions stay real; spend is scaled ×50 so cost per lead is unchanged.
 
 **Commits:** `feat(scripts): generate 1M-row scale dataset`, `perf: tune slowest query`, `docs(perf): record plans and trade-offs`
 
@@ -344,10 +501,19 @@ The estimate is above the brief's 8–12 hours. Stages 1–10 are the **core sli
 | `README.md` | Setup, architecture, decisions (incl. clarifications C-1–C-4), data cleaning rules, orchestration, release and rollback, limitations, AI-use note |
 
 **Gate**
-- [ ] Every item in the brief's submission checklist ticks off against a file.
-- [ ] Word limits respected (checked with `wc -w`).
-- [ ] Every metric definition in the user guide matches the SQL (checked side by side).
-- [ ] Manual: read the exec summary as a non-technical reader, looking for any jargon.
+- [x] Every item in the brief's submission checklist ticks off against a file: DDL `sql/ddl/`, queries `sql/queries/`, `docs/performance.md` (with Q4 plans embedded), `docs/data_model.md`, package `src/pipeline/`, `config/`, rejects `ops.rejects`, logs `docs/sample_run.log`, checks `quality.py` + `make test`, orchestration `flow.py` + alerts, app `src/webapp/`, `docs/user_guide.md`, `Dockerfile`, `docker-compose.yml`, `.github/workflows/ci.yml`, `docs/governance.md`, `docs/cloud_design.md`, `docs/exec_summary.md`, `docs/requirements_conflict.md`, and a README with every required heading.
+- [x] Word limits respected (`wc -w`): cloud design 277 including markup (< 300); requirements conflict 242 (150–250); erasure answer 225 (about 200); exec summary 349 (half a page); tuning choice 7 lines (5–8); Prefect choice 4 lines (3–4).
+- [x] Every metric definition in the user guide matches the SQL (checked side by side against `sql/queries/` and `100_marts.sql`).
+- [ ] Manual: read the exec summary as a non-technical reader, looking for any jargon. *For the user.*
+
+Result: **341 tests pass** (6 new for erasure).
+
+**Notes from the build**
+- **Erasure built, not only described:** migration `120_erasure.sql` adds `pii.erase_person()`. It deletes contact details, raw and staging rows, rejects and lead records; anonymises applications and payments (Finance must keep them); suppresses future loads by HMAC; and stores row counts as evidence. It is tested on a real person: the next run passes every check, they don't come back, and revenue is unchanged.
+- **Figures recomputed from the source for the documents:** the 6% gap is exactly KES 3,832,001.84 of duplicates plus 3,155,401.63 of refunds (114.14M → 107.15M). A new finding: 122 Software Engineering students in the March 2026 intake paid the old fee, which is the whole KES 1.21M outstanding for that intake.
+- **Design doc v0.3:** a "What changed during the build" page was added, and factual errors were corrected inline (negative durations 7 → 0, Prefect 3 plus server, checks, retries, scale data, access, deployment).
+- `src/pipeline/flows/`, an empty scaffold package replaced by `flow.py`, was removed.
+- The README's AI-use note is a **draft in the author's voice for the user to edit**.
 
 **Commits:** one per document.
 
@@ -357,12 +523,14 @@ The estimate is above the brief's 8–12 hours. Stages 1–10 are the **core sli
 
 **Goal:** prove the submission works on a clean machine, exactly as a reviewer will run it.
 
-- [ ] Fresh clone into a new folder; follow **only** the README, step by step.
-- [ ] `docker compose up --build` → dashboard with data; log in as viewer and as finance.
-- [ ] `make test` passes; CI passes on the final commit.
-- [ ] `git log` reads as a clear story; no secrets in history (`git log -p | grep -i -E "password|secret|key="` reviewed).
-- [ ] Rehearse the 25-minute demo: one stakeholder question traced from source data → pipeline → warehouse → chart.
-- [ ] Optional: record the 5-minute screen recording.
+- [x] Fresh clone into a new folder, following **only** the README. Stages 2–12 are not committed yet, so this used a copy of every file Git would include (132 files, no `.env`, no brief). `cp .env.example .env`, then ports changed as the README says when taken.
+- [x] `docker compose up --build`: in 4 min 10 s, 12 migrations applied, the first run succeeded and every service was healthy. Signed in through the real login form in headless Chrome: `viewer` sees 2 tabs, and a direct revenue request gets 403; `finance` sees 3 tabs with golden figures on screen (18,400 / 6,000 / 4,175 / 3,063; 533.1M = 503.1M + 18.3M + 11.7M). Second run: 0 inserted, 0 updated, 72,137 unchanged.
+- [~] `make test` passes (341). *CI on the final commit is pending a push.*
+- [~] No secrets: the history (8 commits) contains only test fixtures and placeholders; `.env` was never committed; none of the 6 real `.env` secret values appears in any file to be committed; no key patterns; no personal names, emails or local paths. *"`git log` reads as a clear story" is pending the per-stage commits.*
+- [x] Demo rehearsed: `docs/demo_walkthrough.md` traces May 2026 revenue from `payments.csv` → raw → rejects → `fact_payment` → `mart_revenue` → the chart. Every command was run: the gap is exactly 63 duplicate rows (3,832,001.84) + refunds (3,155,401.63); the broken-file demo rolls back, alerts and recovers.
+- [ ] Optional: record the 5-minute screen recording. *For the user.*
+
+**Found during verification:** the executive summary quoted lead → *enrolled* by channel (Referral 24%) while the dashboard's chart shows lead → *paid* (26.7%). It now quotes the on-screen figures.
 
 ---
 
@@ -372,3 +540,15 @@ The estimate is above the brief's 8–12 hours. Stages 1–10 are the **core sli
 |---|---|---|---|
 | 2026-11-27 | 0: Scaffold, data, design | ✅ | 3 commits; clarifications C-1–C-4 adopted |
 | 2026-11-27 | 1: Foundations | ✅ (CI on GitHub pending) | 11 tests green; DB on port 5433 |
+| 2026-11-27 | 2: Warehouse schema | ✅ (diagram render check pending) | 44 tests green; not committed yet (user's request) |
+| 2026-11-27 | 3: Cleaning functions | ✅ | 182 tests green; every real value cleans; not committed yet |
+| 2026-11-27 | 4: Extract → raw | ✅ | 205 tests green; extract run twice on Docker DB; not committed yet |
+| 2026-11-27 | 5: Transform → staging | ✅ | 241 tests green; 2 golden numbers corrected (profiling bugs); not committed yet |
+| 2026-11-27 | 6: Load → warehouse | ✅ | 252 tests green; transform now reads current state (incremental); not committed yet |
+| 2026-11-27 | 7: Data quality, run log, alerts | ✅ | 280 tests green; checks gate the load commit; re-sent files fixed (090); not committed yet |
+| 2026-11-27 | 8: Queries and marts | ✅ (manual read-through pending) | 303 tests green; 5 queries + 5 marts + publish step; not committed yet |
+| 2026-11-27 | 9: Dashboard | ✅ (browser click-through pending) | 323 tests green; Flask + Dash, 3 tabs, roles enforced in app and database; not committed yet |
+| 2026-11-27 | 10: Orchestration + Docker | ✅ (GitHub CI pending) | 330 tests green; fresh clone → one command works; Prefect server added for schedules; not committed yet |
+| 2026-11-27 | 11: Performance at 1M rows | ✅ | 335 tests green; Q4 −23%, Q1 −27% from plan reading, no new indexes (measured); dashboard < 2 s at 1M; not committed yet |
+| 2026-11-27 | 12: Written deliverables | ✅ (jargon read-through pending) | 341 tests green; all documents written from the built system; erasure function added; design doc v0.3; not committed yet |
+| 2026-11-27 | 13: Final verification | ✅ on the working tree (commits, push, CI and recording pending) | Fresh copy → README → working stack; both roles checked in a browser; secrets scan clean; demo script run end to end |

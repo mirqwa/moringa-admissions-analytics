@@ -1,32 +1,254 @@
 # Moringa BI: Admissions Funnel & Revenue
 
-End-to-end data product: messy source extracts -> tested Python pipeline -> PostgreSQL star schema -> Dash dashboard on Flask.
+One trusted view of the admissions funnel and its link to revenue, rebuilt automatically every
+Monday instead of by hand. Six messy source extracts go through a tested Python pipeline into a
+PostgreSQL star schema, and from there to a Dash dashboard served by Flask.
+
+- **Dashboard:** funnel, marketing efficiency and revenue (finance only), with shared filters.
+- **Pipeline:** extract → transform → load → 17 data-quality checks → publish, run by a Prefect
+  flow on Mondays at 05:00 (Nairobi), with retries and Slack alerts.
+- **Documents:** [data model](docs/data_model.md) · [performance at 1M rows](docs/performance.md)
+  · [user guide](docs/user_guide.md) · [governance](docs/governance.md) ·
+  [cloud design](docs/cloud_design.md) · [executive summary](docs/exec_summary.md) ·
+  [requirements conflict](docs/requirements_conflict.md) ·
+  [solution design (PDF)](docs/design/design_document.pdf) ·
+  [build plan and log](docs/design/implementation_plan.md) · [demo walkthrough](docs/demo_walkthrough.md)
 
 ## Setup and run
-_TODO_
 
-## Architecture
-_TODO_
+**Requirements:** Git and Docker with Compose v2. Nothing else is needed to run it.
 
-## Key design decisions
-_TODO_
-
-## Data cleaning rules
-_TODO_
-
-## Orchestration
-_TODO_
-
-## Testing
 ```bash
-make test
+git clone <this repository> moringa-bi && cd moringa-bi
+cp .env.example .env               # placeholder secrets work locally (APP_ENV=development)
+docker compose up --build          # first build takes about 5 minutes
 ```
 
-## Release and rollback
-_TODO_
+This starts the database, applies the migrations, runs the pipeline once (about 20 s), starts
+the weekly scheduler, and serves:
 
-## Known limitations and next steps
-_TODO_
+| | URL | Sign in |
+|---|---|---|
+| Dashboard | http://localhost:8050 | `viewer`, `finance` or `admin`; the password is the `DASHBOARD_*_PASSWORD` value in `.env` (`change-me` from the example) |
+| Prefect UI (runs, retries, schedule) | http://localhost:4200 | none |
+| PostgreSQL | localhost:5433 | `POSTGRES_*` in `.env` |
+
+- **Run the pipeline again:** `docker compose run --rm pipeline`. It is idempotent: on the
+  same files it changes nothing.
+- **Ports:** change `WEB_PORT`, `PREFECT_PORT` or `POSTGRES_PORT` in `.env` if they are taken.
+- **Production:** set `APP_ENV=production`. The app then refuses to start until every
+  `change-me` is replaced.
+- **Linux with Docker installed as a snap:** clone under your home folder, not `/tmp`; snap
+  Docker can't mount `/tmp`.
+
+**Without Docker for the app** (development: Python 3.10+, Docker only for the database):
+
+```bash
+python -m venv .venv && source .venv/bin/activate && make install
+make db migrate      # PostgreSQL in Docker on port 5433, then the schema
+make pipeline        # one run (moringa-pipeline run; --help for options)
+make web             # dashboard on http://localhost:8050
+```
+
+## Testing
+
+```bash
+make test            # ruff: make lint
+```
+
+The suite has 341 tests: unit tests for every cleaning rule, and integration tests that run the
+real pipeline against throw-away databases and assert the final tables. They also cover the
+marts' golden figures, the dashboard's roles and speed, the Prefect retries, erasure, and the
+1M-row generator.
+- Integration tests need the database (`make db`). If it can't be reached they are skipped
+  with a printed reason, never silently.
+- CI (`.github/workflows/ci.yml`) runs lint and the full suite against a Postgres service on
+  every push, then builds the image and smoke-tests the whole compose stack, including a
+  second, idempotent run.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    F[CSV extracts<br/>data/raw] --> E[extract] --> R[(raw<br/>every file version)]
+    R --> T[transform<br/>clean · identify · pseudonymise] --> S[(staging)]
+    T -. bad rows + reason .-> J[(ops.rejects)]
+    T -. contact details .-> P[(pii.person_contact)]
+    S --> L[load: upsert] --> W[(dw star schema)]
+    W --> C{17 data-quality<br/>checks}
+    C -- critical fails --> X[roll back load<br/>alert Slack · red banner]
+    C -- pass --> M[publish: refresh marts] --> K[(mart.*<br/>materialised views)]
+    K --> D[Flask + Dash<br/>data-access layer] --> U[users by role]
+    O[Prefect flow<br/>Mon 05:00 EAT] -. runs .-> E
+```
+
+- **raw:** a copy of every distinct file version, as received.
+- **staging:** cleaned rows plus pseudonymous person hashes. Rejected rows go to `ops.rejects`
+  with a reason code.
+- **dw:** the star schema: four facts (lead, application, payment, campaign spend) and five
+  conformed dimensions (date, person, program as SCD Type 2, intake, campaign).
+- **load:** dimensions, facts and the data-quality checks run in **one transaction**, so the
+  dashboard sees the previous good state or the new one, never a mix.
+- **mart:** five materialised views pre-aggregated for the dashboard, refreshed
+  `CONCURRENTLY` only after the checks pass.
+- **ops:** run log, step log with row counts, check results, alerts, the erasure register and
+  the PII access log.
+- **Logs:** one JSON line per step with the run ID and row counts, and no personal data.
+  [`docs/sample_run.log`](docs/sample_run.log) is a complete first run.
+
+```
+src/pipeline/   extract.py · transform/ (pure cleaning functions) · load.py · quality.py · publish.py
+                orchestrate.py (one run, shared by CLI and flow) · flow.py (Prefect) · cli.py · migrate.py
+src/webapp/     app.py (Flask factory) · auth.py · data_access.py (all SQL) · dashboard.py · views/
+sql/ddl/        numbered migrations (schema, roles, marts, tuning, erasure)
+sql/queries/    the five analytical queries (Task 1.2) · sql/perf/: plans before/after tuning
+config/         pipeline.yaml (schedule, retries) · alias tables · fx_rates.csv
+scripts/        generate_scale_data.py · benchmark_queries.py
+```
+
+## Key design decisions
+
+| Decision | Why | Rejected |
+|---|---|---|
+| Layers in PostgreSQL; cleaning in Python, aggregation in SQL | Three campaign-name formats and four date formats are clearer as unit-tested functions; aggregation belongs in SQL | All-SQL/dbt (harder to test the parsing); transforming in memory (no staging, no audit) |
+| One fact per business process, conformed dimensions | Each question combines facts at a known grain, stated in each table's comment | One wide table (double-counts people across stages) |
+| Program as **SCD Type 2**, fee version chosen by the **intake start date** | The March 2026 rename also changed the fee (200,000 → 210,000); both versions must remain | Type 1 (loses the old fee); two separate programs (breaks the trend) |
+| **First-touch** attribution; latest record for person details | Matches "time from first contact" and what cost per lead measures | Last-touch (rewards retargeting); multi-touch (hard to explain) |
+| Idempotent upserts on natural keys, file hashes, and the newest-**delivered** file version wins | Re-runs change nothing; a delta file merges; a re-sent older file becomes current again | Truncate and reload (no incremental loads; loses history) |
+| Checks **inside** the load transaction; publish only after they pass | A critical failure rolls back, and leadership never sees bad data | Checking after publishing (the bad numbers are already on screen) |
+| **Prefect 3** flow plus a small Prefect server | Python-native retries, schedule and failure hooks; the server is needed for schedules and gives a UI | Airflow (scheduler, webserver and metadata DB for one weekly job); cron (no retries or visibility) |
+| Marts as materialised views; Q1 and Q4 tuned by query rewrites, **no new indexes** | Measured at 1M rows: rewrites −23% and −27%; indexes < 7% ([performance](docs/performance.md)) | Partitioning (useful only at around 100M rows) |
+| Dash inside a Flask factory; all SQL in `data_access.py`; cache keyed by run | One place to review queries; a new run invalidates the cache by itself | SQL in callbacks |
+| Finance access enforced in the app **and** the database (`SET LOCAL ROLE`) | Hiding a tab isn't access control | App-only checks |
+| Keyed **HMAC-SHA256** pseudonymisation; contact details in one restricted schema | Deterministic (de-duplication works) but not reversible without the key | Plain or salted hash (reversible by guessing); encryption in the warehouse (analysts would need keys) |
+
+**Clarifications.** Moringa asked me to proceed with my own assumptions:
+- **C-1:** missing campaign months are "not recorded", not zero. They are marked on the
+  Marketing view and raise a data-quality warning.
+- **C-2:** the 180 payments matching no student (KES 11.7M) count in no intake. They are shown
+  as *unattributed*.
+- **C-3:** outstanding fees apply to **enrolled** students only, at the fee in effect on the
+  intake start date. Withdrawn students owe nothing.
+- **C-4:** first-touch attribution for the roughly 450 people who came through several
+  channels.
+
+## Data cleaning rules
+
+Every rule is a pure function in `src/pipeline/transform/` with unit tests, and the alias
+tables are CSV files in `config/` that the business can review. **Nothing is guessed.** A value
+that can't be trusted is set to NULL and logged, or the row is quarantined in `ops.rejects` with
+a reason code. Each file is reconciled: raw = staged + merged + quarantined + suppressed.
+
+| Field | Rule |
+|---|---|
+| Email | Trim, lower-case, remove `+tag` (`Jane.Doe+web@X.com` → `jane.doe@x.com`). Malformed → ignored for identity (`BAD_EMAIL`) |
+| Phone | Digits only, drop a leading `254` or `0`; a valid 9-digit Kenyan mobile → `+254XXXXXXXXX`, otherwise ignored (`BAD_PHONE`) |
+| Person | Normalised email; otherwise the phone, linked to an email only if exactly one email uses that phone; neither → `MISSING_IDENTITY` |
+| Dates | ISO, `DD/MM/YYYY`, `DD-MM-YYYY` (or `MM-DD` when the second number is > 12), `D Mon YYYY`; ambiguous dates are read day-first. After the run's as-of date → set to NULL and logged (`FUTURE_DATE`, 20 applications) |
+| Program | `config/program_aliases.csv` maps each spelling to a lineage (SE, DS, CYB, UX); the version comes from the date. Unknown → `UNMAPPED_PROGRAM` |
+| Channel and campaign | 20 source spellings → 9 channels; a parser reads the three campaign-name formats as (channel, program, month); a missing year → the latest spend month on or before the lead; offline names → unpaid campaigns |
+| Status, type, currency | Trim and case-fold to the accepted values; anything else → `INVALID_STATUS` and similar |
+| Spend | Currency from the symbol (`$`, `USD`, `Ksh`, `KSh.`), else from the column; separators removed |
+| Money | KES = amount × rate from `config/fx_rates.csv` (USD = 129, dated rows supported); the rate is stored on every fact row |
+| Duplicate leads | Every record is kept (`DUPLICATE_LEAD`, 1,600 records): `is_first_touch` drives attribution and `is_latest` drives person details (Q5) |
+| Duplicate transactions | An exact repeat of an ID is merged (`DUPLICATE_TXN`, 284 rows, KES 18.25M); the same ID with different values → both quarantined (`CONFLICTING_TXN`) |
+| Unknown payments | No matching application, lead or email → `UNKNOWN_STUDENT` (180 rows), reported as unattributed |
+| Refunds | Stored negative; they reduce collected revenue and are never counted as payments |
+
+**Data-quality checks** (`src/pipeline/quality.py`, results in `ops.dq_result`):
+- **Critical:** keys not null and unique (pandera on staging, plus database constraints);
+  referential integrity (foreign keys plus two cross-fact checks); accepted values;
+  reconciliation of rows (source → staging → warehouse) and of money.
+- **Graded:** reject rate per file (warning above 5%, critical above 20%); freshness of leads
+  and payments (warning after 7 days, critical after 14).
+- **Warnings:** business sanity checks (enrolled with no payment, overpaid, negative durations,
+  missing campaign months).
+
+## Orchestration
+
+**Why Prefect.** The pipeline is plain Python; Prefect adds retries, a cron schedule and
+failure hooks without the scheduler, webserver and metadata database Airflow needs for one
+weekly job. A small Prefect server holds the schedule and shows every run. Monday 05:00
+(Nairobi) puts fresh numbers out before the Monday meeting.
+
+**Retry policy** (`config/pipeline.yaml`): connect 3 × 30 s · extract 3 × 5 min · transform
+0 · load 2 × 2 min · publish 2 × 2 min · notify 3 × 30 s.
+- Temporary problems are retried: the database restarting, or a file still being copied. A
+  connection lost mid-run reconnects and finishes the same run.
+- Deterministic failures are not retried, because they would fail the same way. A failed
+  critical check is one of them.
+- Overlapping runs are refused by an advisory lock.
+
+**How a failure surfaces:**
+1. The run is recorded as failed in `ops.pipeline_run`, with the step and error.
+2. A Slack message goes to `SLACK_WEBHOOK_URL`. Without a webhook, the alert is logged and
+   stored in `ops.alert`.
+3. The dashboard shows a **red banner**: "Last refresh failed at …: showing data from …".
+4. The flow run is marked Failed in the Prefect UI. If the failure came before a run could be
+   recorded, for example because the database was unreachable, the flow's failure hook sends
+   the alert instead.
+
+**Backfilling 12 months safely.**
+1. Pause the schedule and backfill into a copy of the warehouse, not production.
+2. Run once per month, oldest first, with that month's extracts:
+   `moringa-pipeline run --source-dir <month folder> --as-of <month end> --triggered-by backfill`.
+   Each run is idempotent, so a failed month is simply re-run.
+3. After each month, compare its reconciliation and check results with Finance's totals for
+   that month.
+4. Switch the dashboard over only after sign-off, then resume the schedule.
+
+The raw layer keeps every file version, so any month can be replayed later.
+
+## Release and rollback
+
+- **Every push:** CI runs lint and tests, builds the image and smoke-tests the stack. The
+  image is tagged with the Git SHA.
+- **dev → staging → production:** the **same image tag** is promoted unchanged. Staging runs
+  on a recent copy of production data. The `migrate` service applies new migrations first,
+  then the pipeline runs and the CI smoke checks are repeated before promotion.
+- **Migrations are forward-only and backward-compatible:** add first, remove later. An edited
+  migration is refused by checksum, so the previous image always works with the new schema.
+- **Rolling back the code:** redeploy the previous image tag.
+- **Rolling back data:** a bad load never publishes, because the checks roll it back. For
+  anything that got through, re-run the pipeline on the previous file versions from raw, or
+  restore the point-in-time backup taken before the run.
+
+## Known limitations and next steps (in priority order)
+
+1. **Apply the erasure suppression list at extract as well as at transform.** Today, if a
+   source system still sends an erased person, raw stores the file as received; the transform
+   drops them, so they never reach the warehouse ([governance §5](docs/governance.md)).
+2. **SSO instead of demo accounts.** There are three shared accounts with passwords in `.env`;
+   `webapp/auth.py: authenticate()` is the hook for an OIDC provider.
+3. **Week-over-week anomaly checks**, such as funnel rates or revenue moving more than a set
+   %: the checks today validate each run on its own.
+4. **Automated retention:** delete raw files, rejects and old contact details on a schedule.
+   This is proposed in the governance doc but not built.
+5. **Dated exchange rates:** one static rate (USD = 129) is used; the rate table already
+   supports dated rows.
+6. **Deletions in the sources are not propagated:** the extracts don't say whether they are
+   full or delta files, so rows are never deleted, except by erasure.
+7. **Replace `dash_table.DataTable`**, which Dash has deprecated, with `dash-ag-grid`.
+8. **Smaller images:** one 617 MB image serves every service, mostly because of Prefect's
+   server.
+9. **Cohort retention** needs progression or attendance data, which the extracts don't
+   include.
+10. **Scale:** at 10× volume, refresh `mart_person_journey` for recent intakes only and
+    partition `fact_lead` by month. Timings are from a laptop with default PostgreSQL settings.
 
 ## Use of AI tools
-_TODO_
+
+> *Draft for the author to edit: this is a personal statement.*
+
+I used Claude Code (Anthropic) as a pair programmer for design discussion, code, tests and
+drafts of these documents. I directed the scope and decisions, and I checked the output in
+these ways:
+- **Gates:** every one of the 13 build stages had a gate of tests and golden figures that had
+  to pass before the next started (the [build log](docs/design/implementation_plan.md)).
+- **Independent recomputation:** key figures were recomputed separately from the raw files,
+  for example the May 2026 revenue, the 6% gap and the duplicate counts. That caught errors
+  in early profiling (seven "negative durations" that are really zero, and a wrong spend
+  total), which were then corrected.
+- **Measurement over assumption:** performance claims come from `EXPLAIN ANALYZE` and timed
+  runs; the dashboard was checked in a real browser.
+- **Reading:** I read every line and can explain it.
