@@ -33,11 +33,17 @@ body { margin: 0; background: var(--page); }
 .banner { flex-basis: 100%; padding: 8px 12px; border-radius: 10px; background: #fff7e0; color: var(--ink); }
 .banner-failed { background: #fdecec; border-left: 4px solid var(--critical); }
 
-/* Filters */
-.filters { display: grid; grid-template-columns: 1fr 1fr 1fr 1.3fr auto; gap: 16px; align-items: end;
+/* Filters: every field is label / control / optional hint, aligned to the TOP of the row, so
+   labels and controls line up whether or not a field has a hint (bottom alignment pushed the
+   fields with hints up). The button skips the label's height and matches the controls'. */
+.filters { --label-h: 20px; --control-h: 38px;
+           display: grid; grid-template-columns: 1fr 1fr 1fr 1.3fr auto; gap: 16px; align-items: start;
            background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px 18px; margin-bottom: 14px; }
-.filters label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin-bottom: 4px; }
-.filters .hint { font-size: 12px; color: var(--ink-2); margin-top: 4px; }
+.filters label { display: block; font-size: 13px; line-height: 16px; height: var(--label-h); margin: 0;
+                 font-weight: 600; color: var(--ink); }
+.filters .hint { font-size: 12px; line-height: 16px; color: var(--ink-2); margin-top: 4px; }
+.filters .dash-dropdown, .filters .dash-datepicker-input-wrapper { min-height: var(--control-h); box-sizing: border-box; }
+.filters button.secondary { margin-top: var(--label-h); height: var(--control-h); padding: 0 20px; white-space: nowrap; }
 button.secondary { background: var(--orange); border: 0; border-radius: 9999px; padding: 9px 20px;
                    font: inherit; font-weight: 700; color: var(--navy); cursor: pointer; }
 button.secondary:hover { background: var(--navy); color: #ffffff; }
@@ -58,13 +64,14 @@ button.secondary:focus-visible { outline: 3px solid var(--peach); outline-offset
 .tile-label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .tile-value { font-size: 28px; font-weight: 700; margin: 2px 0; color: var(--ink); }
 .tile-detail { font-size: 13px; color: var(--ink-2); }
-.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }  /* cards in a row share a height */
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px; margin: 12px 0; }
 .grid-2 .card { margin: 0; }
 .card h3 { font-size: 16px; font-weight: 700; margin: 0 0 2px; color: var(--ink); }
 .card .subtitle { font-size: 13px; color: var(--ink-2); margin: 0 0 8px; }
 .card .note, .note { font-size: 12px; color: var(--ink-2); margin: 8px 0 0; }
 .scope-note { font-size: 13px; color: var(--ink-2); margin: 12px 0 0; }
+.finding { font-size: 14px; color: var(--ink); margin: 8px 0 0; }  /* what the chart shows, in words */
 .empty { padding: 32px 16px; text-align: center; color: var(--ink-2); background: var(--page); border-radius: 12px; }
 .table-view { margin-top: 8px; font-size: 13px; }
 .table-view summary { cursor: pointer; color: var(--link); font-weight: 600; margin-bottom: 6px; }
@@ -72,6 +79,7 @@ button.secondary:focus-visible { outline: 3px solid var(--peach); outline-offset
 .footer { font-size: 12px; color: var(--ink-2); margin-top: 24px; }
 @media (max-width: 900px) {
   .filters, .grid-2 { grid-template-columns: 1fr; }
+  .filters button.secondary { margin-top: 0; justify-self: start; }
   .tiles { grid-template-columns: repeat(2, 1fr); }
 }
 .money-line { font-size: 14px; margin: 0 0 8px; }
