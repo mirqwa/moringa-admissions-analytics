@@ -88,7 +88,7 @@ make test            # ruff: make lint
 make smoke           # against the running stack (docker compose up)
 ```
 
-The suite has 385 tests: unit tests for every cleaning rule, and integration tests that run the
+The suite has 404 tests: unit tests for every cleaning rule, and integration tests that run the
 real pipeline against throw-away databases and assert the final tables. They also cover the
 marts' golden figures, the dashboard's roles and speed, retries and alerts when steps run as separate processes,
 erasure, and the
@@ -131,7 +131,7 @@ flowchart LR
   conformed dimensions (date, person, program as SCD Type 2, intake, campaign).
 - **load:** dimensions, facts and the data-quality checks run in **one transaction**, so the
   dashboard sees the previous good state or the new one, never a mix.
-- **mart:** five materialised views pre-aggregated for the dashboard, refreshed
+- **mart:** six materialised views pre-aggregated for the dashboard, refreshed
   `CONCURRENTLY` only after the checks pass.
 - **ops:** run log, step log with row counts, check results, alerts, the erasure register and
   the PII access log.

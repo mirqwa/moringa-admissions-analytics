@@ -12,6 +12,7 @@ from webapp.views.components import (
     DE_EMPHASIS,
     INK_SECONDARY,
     PRIMARY,
+    SECONDARY,
     SURFACE,
     bar_height,
     base_layout,
@@ -47,6 +48,14 @@ def layout() -> html.Div:
                         "marketing-cpe-chart",
                     ),
                 ],
+            ),
+            chart_card(
+                "Where does the money go, and where do the students come from?",
+                "Each paid channel's share of paid spend and of enrolled students from paid channels, %",
+                "marketing-share-chart",
+                note="A channel whose spend share is larger than its student share costs more per student"
+                " than the paid-channel average. Matured first-contact months only, as for cost per"
+                " enrolled student.",
             ),
             chart_card(
                 "Is cost per lead rising or falling?",
@@ -140,6 +149,44 @@ def trend_figure(df) -> go.Figure:
     return fig
 
 
+SHARES = (
+    ("spend_share_pct", "Share of spend", PRIMARY),
+    ("enrolled_share_pct", "Share of enrolled", SECONDARY),
+)
+
+
+def share_table(paid):
+    """Each paid channel's share of matured spend and of matured enrolled students, %."""
+    df = paid[["channel", "matured_spend_kes", "matured_enrolled"]].copy()
+    spend, enrolled = to_float(df["matured_spend_kes"]), to_float(df["matured_enrolled"])
+    df["spend_share_pct"] = (100 * spend / spend.sum()).round(1) if spend.sum() else None
+    df["enrolled_share_pct"] = (100 * enrolled / enrolled.sum()).round(1) if enrolled.sum() else None
+    return df.sort_values("spend_share_pct", ascending=False)
+
+
+def share_figure(df) -> go.Figure:
+    df = df.iloc[::-1]  # largest spend share at the top of a horizontal chart
+    fig = go.Figure()
+    for column, name, colour in reversed(SHARES):  # spend drawn last = top bar of each pair
+        fig.add_bar(
+            x=df[column],
+            y=df["channel"],
+            orientation="h",
+            name=name,
+            marker_color=colour,
+            text=[f"{v:.0f}%" for v in df[column]],
+            textposition="outside",
+            cliponaxis=False,
+            hovertemplate="%{y}<br>" + name + ": %{x:.1f}%<extra></extra>",
+        )
+    base_layout(fig, height=bar_height(len(df) * 2, per_bar=24, extra=90), x_title="% of paid channels")
+    top = max(df["spend_share_pct"].max(), df["enrolled_share_pct"].max())
+    fig.update_layout(barmode="group", bargap=0.3, bargroupgap=0.1, legend={"traceorder": "reversed"})
+    fig.update_xaxes(range=[0, top * 1.2], ticksuffix="%")
+    fig.update_yaxes(showgrid=False)
+    return fig
+
+
 def _cost_per_enrolled(paid) -> list:
     """Matured first-contact months only: students from the latest months are still enrolling."""
     through = da.enrolment_matured_through(da.data_as_of())
@@ -166,12 +213,14 @@ def register(app: Dash) -> None:
         Output("marketing-cpl-chart", "children"),
         Output("marketing-cpe-chart", "children"),
         Output("marketing-unpaid", "children"),
+        Output("marketing-share-chart", "children"),
         Input("filters", "data"),
     )
     def _by_channel(filters):
         df = da.get_marketing_by_channel(da.Filters.from_store(filters), user_role())
         paid = df[df["channel_type"] == "paid"]
         unpaid = df[df["channel_type"] != "paid"]
+        share = empty_state()
         if paid.empty or paid["spend_kes"].isna().all():
             cpl = cpe = empty_state()
         else:
@@ -190,6 +239,21 @@ def register(app: Dash) -> None:
                 table_view(paid, columns),
             ]
             cpe = _cost_per_enrolled(paid)
+            shares = share_table(paid)
+            if shares["spend_share_pct"].notna().any() and shares["enrolled_share_pct"].notna().any():
+                share = [
+                    graph(share_figure(shares)),
+                    table_view(
+                        shares,
+                        [
+                            ("channel", "Channel", "text"),
+                            ("matured_spend_kes", "Spend, matured months (KES)", "kes"),
+                            ("spend_share_pct", "Share of spend %", "pct"),
+                            ("matured_enrolled", "Enrolled, matured months", "int"),
+                            ("enrolled_share_pct", "Share of enrolled %", "pct"),
+                        ],
+                    ),
+                ]
         if unpaid.empty:
             unpaid_body = empty_state()
         else:
@@ -203,7 +267,7 @@ def register(app: Dash) -> None:
                     for r in unpaid.itertuples()
                 ],
             )
-        return cpl, cpe, unpaid_body
+        return cpl, cpe, unpaid_body, share
 
     @app.callback(Output("marketing-trend-chart", "children"), Input("filters", "data"))
     def _trend(filters):

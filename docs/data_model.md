@@ -289,13 +289,14 @@ Materialised views, refreshed by the pipeline's `publish` step after a load and 
 | `mart_revenue` | intake × program: payments, refunds, collected, expected, outstanding (KES) | Q3 | `bi_finance` |
 | `mart_person_journey` | one row per person who applied: first lead, first application, first payment dates and days between | Q4 | `bi_viewer` |
 | `mart_reconciliation` | one row per source file, last published run: raw = loaded + merged + quarantined + suppressed; for payments, raw KES = reported + duplicates + unattributed | n/a | `bi_finance` |
+| `mart_cash_monthly` | one row per payment month × intake × program: payments, refunds (negative) and net, KES; the net over all months equals collected revenue | Q3, cash by month | `bi_finance` |
 
 ## Access roles
 
 | Role | Can read | Cannot read |
 |---|---|---|
 | `bi_viewer` | Dimensions, `fact_lead`, `fact_application`, `fact_campaign_spend`, run status, `mart_funnel`, `mart_marketing`, `mart_person_journey` | `fact_payment`, money marts, `pii.*`, `ops.rejects` |
-| `bi_finance` | Everything `bi_viewer` can, plus `fact_payment`, `mart_revenue`, `mart_reconciliation` | `pii.*`, `ops.rejects` |
+| `bi_finance` | Everything `bi_viewer` can, plus `fact_payment`, `mart_revenue`, `mart_reconciliation`, `mart_cash_monthly` | `pii.*`, `ops.rejects` |
 | `pii_admin` | `ops.rejects`; contact details **only** via `pii.reidentify(person_key, reason)` (logged); erasure via `pii.erase_person(person_key, request_ref)` ([governance §5](governance.md)) | `pii.person_contact` directly |
 
 **Who connects as what** (migration 150, least privilege). No service uses the superuser:

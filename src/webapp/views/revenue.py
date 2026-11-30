@@ -42,6 +42,13 @@ def layout() -> html.Div:
                 "Withdrawn students owe nothing more.",
             ),
             chart_card(
+                "How much cash came in each month?",
+                "Payments (above the line) and refunds (below it) by the month they were made, KES",
+                "revenue-cash-chart",
+                note="For the selected intakes and programs. Payments minus refunds over all months is"
+                " the collected total above.",
+            ),
+            chart_card(
                 "Where did every source row and every shilling go?",
                 "Last published run, all intakes (not affected by the filters)",
                 "revenue-reconciliation",
@@ -87,6 +94,28 @@ def revenue_figure(df) -> go.Figure:
     fig.update_layout(barmode="stack", bargap=0.7, legend={"traceorder": "normal"})
     fig.update_xaxes(type="category", showgrid=False)
     fig.update_yaxes(tickformat="~s", tickprefix="KES ")
+    return fig
+
+
+def cash_figure(df) -> go.Figure:
+    """Payments up, refunds down, one axis, per month (barmode relative)."""
+    months = df["month"].tolist()
+    fig = go.Figure()
+    series = (("payments_kes", "Payments", PRIMARY), ("refunds_kes", "Refunds", SECONDARY))
+    for column, name, colour in series:
+        fig.add_bar(
+            x=months,
+            y=to_float(df[column]),
+            name=name,
+            marker_color=colour,
+            customdata=to_float(df["net_kes"]),
+            hovertemplate="%{x|%b %Y}<br>" + name + ": KES %{y:,.0f}<br>Net: KES %{customdata:,.0f}"
+            "<extra></extra>",
+        )
+    base_layout(fig, height=320, y_title="KES")
+    fig.update_layout(barmode="relative", bargap=0.3, legend={"traceorder": "normal"})
+    fig.update_xaxes(tickformat="%b %Y", dtick="M1", showgrid=False)
+    fig.update_yaxes(tickprefix="KES ", tickformat="~s", zeroline=True, zerolinewidth=1)
     return fig
 
 
@@ -137,6 +166,35 @@ def register(app: Dash) -> None:
         ]
         return tiles, chart
 
+    @app.callback(Output("revenue-cash-chart", "children"), Input("filters", "data"))
+    def _cash(filters):
+        _require_finance()
+        df = da.get_cash_by_month(da.Filters.from_store(filters), user_role())
+        if df.empty:
+            return empty_state()
+        payments = float(to_float(df["payments_kes"]).sum())
+        refunds = -float(to_float(df["refunds_kes"]).sum())  # stored negative
+        share = f" ({100 * refunds / payments:.1f}% of payments)" if payments else ""
+        return [
+            graph(cash_figure(df)),
+            html.P(
+                f"Payments {fmt_kes(payments)}, refunds {fmt_kes(refunds)}{share}: refunds are small,"
+                " so their bars below the line are short.",
+                className="finding",
+            ),
+            table_view(
+                df,
+                [
+                    ("month", "Month", "text"),
+                    ("payments", "Payments", "int"),
+                    ("payments_kes", "Payments (KES)", "kes"),
+                    ("refunds", "Refunds", "int"),
+                    ("refunds_kes", "Refunds (KES)", "kes"),
+                    ("net_kes", "Net (KES)", "kes"),
+                ],
+            ),
+        ]
+
     @app.callback(Output("revenue-reconciliation", "children"), Input("filters", "data"))
     def _reconciliation(_filters):
         _require_finance()
@@ -170,6 +228,7 @@ def register(app: Dash) -> None:
                 ("flagged_rows", "Flagged", "int"),
             ],
             summary="Table",
+            sortable=True,
         )
         details.open = True
         return [money, details]

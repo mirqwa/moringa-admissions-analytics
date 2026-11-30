@@ -3,7 +3,7 @@
 **Result.** At 1,000,000 lead records the slowest query, Q4 time-to-convert, went from
 **1.60 s to 1.23 s (−23%)**, and Q1 funnel from **1.34 s to 0.97 s (−27%)**, with identical
 results. Neither change needed a new index. The dashboard does not run these queries: it
-reads the marts, and every tab draws in **under 2 s** from a cold start. The data volume
+reads the marts, and every tab draws in **under 2 s** from a cold server start (1.5 s for the funnel, the heaviest; a browser's very first visit adds about 1 s to load the JavaScript). The data volume
 makes almost no difference to that time.
 
 ## The test data
@@ -296,17 +296,25 @@ against 1.23 s from the facts. The other dashboard views read marts of 28–279 
 ## Dashboard on the 1M-row database
 
 The production configuration (gunicorn, 2 workers) was pointed at `moringa_perf` and opened
-in headless Chrome. Each time is measured until every chart and table on the tab has drawn,
-with a cold cache (server just started), over 3 runs:
+in Chrome (scripted with Playwright), signed in as finance. Each time runs until every chart and
+table on the tab has drawn and no loading indicator remains, with a **cold server cache** (the
+server restarted before every run). Re-measured on 30 Nov 2026 with the five charts added then:
 
-| Tab | 1M rows | Real data (20k) |
+| Tab | Returning visitor (browser has the JavaScript cached), 5 runs | First visit ever, 3 runs |
 |---|---|---|
-| Funnel (first page load, includes the Dash and Plotly JavaScript) | 1.2–1.6 s | 1.0–1.9 s |
-| Marketing efficiency | 0.26–0.28 s | 0.25–0.45 s |
-| Revenue | 0.10–0.12 s | 0.11–0.19 s |
+| Funnel (9 charts and tables) | **1.46–1.52 s** | 2.08–2.36 s |
+| Marketing efficiency | 0.31–0.35 s | 0.30–0.32 s |
+| Revenue | 0.24–0.30 s | 0.25–0.29 s |
 
-The slowest single callback is time to convert, at 0.26 s; all the others take under 0.1 s
-(`sql/perf/after/summary.md`).
+- **The data is not the limit.** Every callback has answered within 1 s of the page starting;
+  the slowest single callback takes 0.45 s (marketing trend, time to convert).
+- **A first visit ever** also downloads and parses Dash's and Plotly's JavaScript (6.9 MB),
+  about 1 s that does not depend on the data; the browser keeps it for later visits.
+- **The channel × step heatmap is an HTML table, not a Plotly chart:** as a Plotly heatmap with
+  a label per cell it made the funnel tab 1.6–2.4 s; as a table, 1.5 s.
+- An earlier measurement (Stage 11, before these charts) reported 1.2–1.6 s for the first load.
+  The same script as above gives 2.6–3.1 s on that older code for a first visit ever, and about
+  1.3 s for a returning visitor: the older method most likely had the JavaScript cached.
 
 ## The choice, in brief
 

@@ -17,7 +17,7 @@ Before starting: `docker compose up --build` is running, the dashboard is open a
 | 15–18 | **Prove the gap.** Duplicates plus refunds explain all of the 6.1% (step 6), and the reconciliation table on the Revenue tab shows the same for the whole file. |
 | 18–21 | **Bad data never reaches leadership** (step 7). |
 | 21–23 | **Who sees what.** Sign in as `viewer`: no Revenue tab, and a direct request returns 403. PostgreSQL refuses `bi_viewer` too. Mention `pii.erase_person()` for the erasure request. |
-| 23–25 | **Quality and delivery:** `make test` (385 tests), the CI workflow, and release by promoting an image tag. Close with the limitations list in the README. |
+| 23–25 | **Quality and delivery:** `make test` (404 tests), the CI workflow, and release by promoting an image tag. Close with the limitations list in the README. |
 
 ## Tracing transaction T-81357 (May 2026 intake)
 

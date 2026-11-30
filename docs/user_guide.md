@@ -11,13 +11,16 @@ Revenue, because fees aren't attributed to channels. *Show as table* gives each 
 
 **The tabs.**
 - **Admissions funnel:** the four stages and each step's conversion; paying students as a share
-  of each channel's leads; conversion per intake (hollow points: intakes under 60 days old, whose
-  rates are still rising); median and 90th-percentile days to apply and to pay, by program.
+  of each program's and each channel's leads; each channel's rate at every step (darker cells:
+  more people move on); conversion per intake (hollow points: intakes under 60 days old, whose
+  rates are still rising); days to apply and to pay, by program; and how many days people take
+  from first contact to first payment.
 - **Marketing efficiency:** cost per lead and per enrolled student for each paid channel; the
   monthly cost per lead with its 3-month rolling average (hollow dot: a campaign has no spend
-  recorded that month, so its cost is understated). Unpaid channels have no cost, not zero.
-- **Revenue:** collected and outstanding fees per intake; a table tracing every source row and
-  shilling to the figures shown.
+  recorded that month, so its cost is understated); each channel's share of spend next to its
+  share of enrolled students. Unpaid channels have no cost, not zero.
+- **Revenue:** collected and outstanding fees per intake; payments and refunds by month; a table
+  tracing every source row and shilling to the figures shown.
 
 **How each number is defined**
 
