@@ -6,7 +6,7 @@
 <style>
   @page { size: A4; margin: 18mm 16mm 18mm 16mm;
     @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt Helvetica, Arial, sans-serif; color: #888; }
-    @bottom-left { content: "Moringa BI: Solution Design (v0.2)"; font: 8pt Helvetica, Arial, sans-serif; color: #888; } }
+    @bottom-left { content: "Moringa BI: Solution Design (v0.3)"; font: 8pt Helvetica, Arial, sans-serif; color: #888; } }
   @page :first { @bottom-left { content: ""; } @bottom-right { content: ""; } }
   :root { --ink:#1b2333; --muted:#5b6475; --accent:#e8590c; --navy:#14213d; --line:#d9dee7; --soft:#f4f6fa; --ok:#2b8a3e; --warn:#b35c00; }
   html { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 9.6pt; color: var(--ink); line-height: 1.45; }
@@ -87,9 +87,9 @@
   <h1>Admissions Funnel &amp; Revenue BI<br>Solution Design</h1>
   <div class="sub">How the product is built from start to finish, and why each choice was made, before any code is written</div>
   <div class="meta">
-    Version 0.2 &nbsp;·&nbsp; 27 November 2026 &nbsp;·&nbsp; clarifications resolved<br>
+    Version 0.3 &nbsp;·&nbsp; 27 November 2026 &nbsp;·&nbsp; updated after the build<br>
     Scope: Parts 1–5 of the assessment brief<br>
-    Status: design only, nothing implemented yet
+    Status: built. The design is kept as written, with errors corrected; what changed during the build is listed after the contents
   </div>
   <div class="callout blue" style="margin-top:30px">
     <b>How to read this document.</b> Section 1 sets out the goal and how the work is prioritised. Section 2 lists what profiling the data revealed, since most later decisions follow from it. Sections 3–12 cover the solution layer by layer. Each major choice is shown as a <i>Decision</i> box with its reasons and the alternatives rejected. Section 13 records the clarifications raised with Moringa and the assumptions adopted. Section 14 is the delivery and commit plan.
@@ -118,6 +118,24 @@
   </ol>
 </section>
 
+<!-- ============ v0.3 CHANGES ============ -->
+<section style="break-after: page">
+<h2>What changed during the build (v0.3)</h2>
+<p>The product was built in 13 tested stages (<code>docs/design/implementation_plan.md</code>). Most of the design held. These are the changes, each made for a measured reason; the sections below are corrected where they state a fact.</p>
+<table>
+<tr><th>Area</th><th>Design (v0.2)</th><th>As built, and why</th></tr>
+<tr><td>Data facts</td><td>7 negative lead→application durations</td><td><b>0</b>: the profiling script had a bug, found when the transform's figures were checked independently. Total campaign spend is <b>KES 8,890,330.00</b>.</td></tr>
+<tr><td>Orchestration</td><td>Prefect 2, no server</td><td><b>Prefect 3</b> (current release) plus a small <b>Prefect server</b>: the temporary in-process server can run flows but cannot schedule them. The server also gives a UI with every run and retry.</td></tr>
+<tr><td>Checks</td><td>Run after the load</td><td>Run <b>inside the load transaction</b>: a critical failure rolls the load back, so bad data never reaches the warehouse. Accepted values are critical even for one row; reject rate is critical above 20%; overpayment tolerance is 10 KES; alerts are sent on failure only.</td></tr>
+<tr><td>Re-sent files</td><td>Skip a file whose hash is known</td><td>The most recently <b>delivered</b> version of a file wins (<code>last_seen_at</code>), so re-sending an older, correct file after a broken one restores the correct values.</td></tr>
+<tr><td>Runs</td><td>(not covered)</td><td>An advisory lock refuses overlapping runs; abandoned runs are marked failed; a connection lost mid-run reconnects and finishes the same run.</td></tr>
+<tr><td>Performance</td><td>Composite and covering indexes, then a materialised view</td><td>Measured at 1M rows: query <b>rewrites</b> made Q4 23% and Q1 27% faster; covering indexes saved under 7% and were <b>not added</b>. See <code>docs/performance.md</code>.</td></tr>
+<tr><td>Access</td><td>Row-level security on revenue</td><td>Per-table grants plus <code>SET LOCAL ROLE</code> per request: the same effect, simpler, because revenue is whole tables, not rows.</td></tr>
+<tr><td>Erasure</td><td>Runbook outline</td><td>Built as <code>pii.erase_person()</code>: deletes, anonymises the finance records, suppresses future loads and stores row counts as evidence. Tested on a real person from the data.</td></tr>
+<tr><td>Deployment</td><td>pipeline + web</td><td>db, migrate, prefect-server, pipeline (one run), scheduler and web. <code>APP_ENV</code> lets placeholder secrets work locally while production refuses them.</td></tr>
+</table>
+</section>
+
 <!-- ============ 1 ============ -->
 <h2>1. Goal, scope and guiding principles</h2>
 <p>Moringa's leadership wants <b>one trusted view of the admissions funnel and its link to revenue</b>. Today a BI Analyst rebuilds it by hand every Monday from four source extracts and two reference tables. The product replaces that manual process with an automated, tested and documented pipeline feeding a dashboard that a non-technical leader can use without help.</p>
@@ -133,7 +151,7 @@
 
 <h3>Guiding principles</h3>
 <ol>
-  <li><b>A working, tested, documented slice before breadth.</b> The brief says so explicitly. Every component starts at the simplest version that meets the requirement. Extras (dbt, a Prefect server UI, cloud deployment) are listed as "next", not built.</li>
+  <li><b>A working, tested, documented slice before breadth.</b> The brief says so explicitly. Every component starts at the simplest version that meets the requirement. Extras (dbt, cloud deployment) are listed as "next", not built.</li>
   <li><b>Every number can be traced.</b> No row is dropped silently. Each source row ends up loaded, merged as a duplicate, or quarantined with a reason code, and the pipeline checks that these add up.</li>
   <li><b>One definition per metric.</b> Metrics are defined once (Section 5), implemented once in SQL views, and quoted word for word in the user guide.</li>
   <li><b>Privacy by design.</b> Personal data is separated from analytical data from the first table, not added at the end.</li>
@@ -162,8 +180,8 @@
   <tr><td><b>applications</b></td><td>240 applications have no matching lead (113 blank <code>lead_id</code>, 127 unknown IDs), and none of their emails appears in leads.</td><td>Load them. The person comes from the application email and the channel is "Unknown". They are not rejected.</td></tr>
   <tr><td></td><td>Status has 20 spellings of 5 values. 149 <code>Applied</code> rows have no decision date, which is expected.</td><td>trim + lower → accepted values; data-quality check on the set of statuses.</td></tr>
   <tr><td></td><td>20 applications have <code>applied_date</code> after "today" (as late as 2027-12-16). <b>All 20</b> have a decision date <i>before</i> the applied date, which points to a typo in the year.</td><td>Keep the application and set <code>applied_date</code> to NULL, logged as <code>FUTURE_DATE</code>. Don't guess the correction (Section 6).</td></tr>
-  <tr><td></td><td>405 applications in intakes from 2026-03 onwards still use the old name "Software Engineering" (the rename took effect 2026-03-01). Payments show the 2026-03 intake was charged the <b>new</b> fee (max paid 210,000).</td><td>Type 2 program dimension. The fee version is chosen by <b>intake start date</b>, not by the name typed on the form.</td></tr>
-  <tr><td></td><td>At individual lead-record level, 186 applications appear to be made <i>before</i> the lead was created. At person level (earliest lead per person) only 7 remain.</td><td>Q4 measures from the person's <b>first</b> lead date. The remaining 7 negative durations are flagged and excluded from percentiles.</td></tr>
+  <tr><td></td><td>405 applications in intakes from 2026-03 onwards still use the old name "Software Engineering" (the rename took effect 2026-03-01). Payments show the 2026-03 intake was charged the <b>new</b> fee (max paid 210,000). <i>v0.3: 122 Software Engineering students of that intake paid about 200,000 (the old fee); they show as outstanding until Finance decides.</i></td><td>Type 2 program dimension. The fee version is chosen by <b>intake start date</b>, not by the name typed on the form.</td></tr>
+  <tr><td></td><td>At individual lead-record level, 186 applications appear to be made <i>before</i> the lead was created. At person level (earliest lead per person) <b>none</b> remain <i>(v0.3: profiling had reported 7, from a bug in the profiling script)</i>.</td><td>Q4 measures from the person's <b>first</b> lead date. A negative duration would be flagged and excluded from percentiles; the check stays as a guard.</td></tr>
   <tr><td><b>payments</b></td><td>284 transaction IDs appear twice. All are <b>exact copies</b> apart from email case or a +tag. Keeping both would overstate revenue by <b>18.25M KES</b>.</td><td>Keep the first row and log the copy as <code>DUPLICATE_TXN</code>. If two rows with the same ID ever differ in amount or date, quarantine both (<code>CONFLICTING_TXN</code>).</td></tr>
   <tr><td></td><td>180 payments (11.7M KES, 2.3% of cash) can't be linked to any application, lead or email.</td><td>Quarantine as <code>UNKNOWN_STUDENT</code>. Show them on the Revenue view as <b>"unattributed collections"</b> so totals still match Finance.</td></tr>
   <tr><td></td><td>Currency and type use mixed case. All 359 refunds are already negative and all belong to Withdrawn applications. Every Enrolled application has at least one payment; no Admitted application has one.</td><td>Status and payments agree, which supports the status-based funnel definitions. Refunds are netted, never counted as payments.</td></tr>
@@ -209,7 +227,7 @@
   <tr><td>Warehouse</td><td><b>PostgreSQL 16</b></td><td>Real primary/foreign keys and constraints, <code>EXPLAIN ANALYZE</code>, materialised views with concurrent refresh, partitioning, row-level security, and <code>percentile_cont</code> for medians and P90. Runs in one container. Very widely used.</td><td><b>DuckDB:</b> fast and simple, but no concurrent writers, no roles or row-level security, and weaker for showing database design and access control. <b>BigQuery:</b> the brief wants it to run locally with one command; BigQuery belongs in the cloud design (Task 4.3).</td></tr>
   <tr><td>Transformation</td><td><b>pandas 2 + SQL</b></td><td>Small data (about 35k rows); pandas is well known and easy to explain. SQL does the set-based loading.</td><td><b>polars:</b> faster, but speed isn't the bottleneck at this size and pandas is easier to defend. <b>dbt:</b> good for SQL models and tests, but adds a second toolchain to the delivery (listed as "next").</td></tr>
   <tr><td>Data quality</td><td><b>pandera</b> (DataFrames) + <b>SQL checks</b> (warehouse)</td><td>pandera validates staging DataFrames in Python with little code. Referential integrity, reconciliation and freshness are naturally SQL questions, so those run as SQL checks recorded in <code>ops.dq_result</code>.</td><td><b>Great Expectations:</b> heavy setup (context, stores, data docs) for the size of this project. <b>dbt tests:</b> would require dbt.</td></tr>
-  <tr><td>Orchestration</td><td><b>Prefect 2</b></td><td>Flows are plain Python. Per-task retries, cron schedules and failure hooks need no extra infrastructure (<code>flow.serve()</code> in one container). Easy to explain in 3–4 lines, as the brief asks.</td><td><b>Airflow:</b> needs a scheduler, webserver, metadata database and workers, which is too much for one weekly job. <b>cron:</b> no retries, run history or failure hooks.</td></tr>
+  <tr><td>Orchestration</td><td><b>Prefect 3</b></td><td>Flows are plain Python. Per-task retries, cron schedules and failure hooks. A small Prefect server holds the schedule and gives a UI <i>(v0.3: needed; the temporary in-process server can run flows but not schedule them)</i>. Easy to explain in 3–4 lines, as the brief asks.</td><td><b>Airflow:</b> needs a scheduler, webserver, metadata database and workers, which is too much for one weekly job. <b>cron:</b> no retries, run history or failure hooks.</td></tr>
   <tr><td>Web app</td><td><b>Flask + Dash</b> (Dash mounted on Flask), <b>Flask-Login</b>, <b>Flask-Caching</b></td><td>The brief requires Flask or Django with Dash. Flask is the server Dash already uses, so mounting it is simple and avoids the Django–Dash bridge.</td><td><b>Django + django-plotly-dash:</b> more structure (ORM, admin) than a read-only dashboard needs, plus a third-party bridge.</td></tr>
   <tr><td>Database access</td><td><b>SQLAlchemy Core</b> + psycopg 3</td><td>Parameterised queries and connection pooling without an ORM. Queries stay visible SQL, which helps keep the metric contract matching the SQL exactly.</td><td><b>An ORM:</b> hides the SQL that the user guide must match.</td></tr>
   <tr><td>Packaging, tests, lint</td><td>pyproject, pytest, ruff</td><td>Standard, quick and runs with one command.</td><td>tox or nox: not needed for one Python version.</td></tr>
@@ -237,7 +255,7 @@
   <tr><td><b>Expected fees</b></td><td>For Enrolled applications: the program fee in effect on the intake start date (SCD2). Withdrawn applications: expected = what they kept, so outstanding = 0.</td><td>The 2026-03 intake was charged the post-rename fee of 210,000, which matches the intake-date rule.</td></tr>
   <tr><td><b>Outstanding fees</b></td><td>Expected fees minus collected revenue, per enrolled application, never below 0.</td><td>No overpayments exist today, but the floor guards against them.</td></tr>
   <tr><td><b>Unattributed collections</b></td><td>Payments that can't be linked to any application (UNKNOWN_STUDENT), shown separately in KES.</td><td>Keeps the total equal to Finance's cash without assigning money to the wrong intake.</td></tr>
-  <tr><td><b>Days to apply / to pay</b></td><td>Applied date − first lead date; first payment date − applied date. Median and P90 (<code>percentile_cont</code>) by program. Negative or NULL durations are excluded and counted.</td><td>Q4. Using the person's first lead fixes 179 of the 186 apparent negative durations.</td></tr>
+  <tr><td><b>Days to apply / to pay</b></td><td>Applied date − first lead date; first payment date − applied date. Median and P90 (<code>percentile_cont</code>) by program. Negative or NULL durations are excluded and counted.</td><td>Q4. Using the person's first lead fixes all 186 apparent negative durations.</td></tr>
 </table>
 
 <div class="decision"><div class="hd">Decision 5.1: First-touch attribution for channels, and the most recent record for person details</div><div class="bd">
@@ -269,7 +287,7 @@
 <ol>
   <li>Build an identity key per record: the normalised email if present, otherwise <code>phone:+2547…</code>.</li>
   <li>Link records that share a phone with an emailed record (merges the 62 email-less leads into existing people).</li>
-  <li>Connected groups become one <code>person</code>. The surrogate <code>person_key</code> is stable across runs because it is looked up in <code>dim_person</code> by <code>person_hash</code> (HMAC of the identity key, Section 12).</li>
+  <li>Different emails are never merged, even when they share a phone; an email-less record joins an emailed person only if exactly one email uses its phone, otherwise it becomes its own phone-based person. The surrogate <code>person_key</code> is stable across runs because it is looked up in <code>dim_person</code> by <code>person_hash</code> (HMAC of the identity key, Section 12).</li>
   <li>Applications resolve through <code>lead_id</code> first, then email. Payments resolve through <code>application_id</code> first, then email.</li>
 </ol>
 
@@ -281,7 +299,7 @@
   <tr><td><code>UNKNOWN_STUDENT</code></td><td>Quarantined</td><td>Payment with no matching application, lead or email (180 rows, 11.7M KES)</td></tr>
   <tr><td><code>DUPLICATE_LEAD</code></td><td>Loaded, flagged</td><td>Repeat lead records for one person (kept in <code>fact_lead</code> with <code>is_first_touch</code> and <code>is_latest</code> flags)</td></tr>
   <tr><td><code>FUTURE_DATE</code></td><td>Loaded, field NULL</td><td>20 application dates</td></tr>
-  <tr><td><code>NEGATIVE_DURATION</code></td><td>Loaded, excluded from Q4</td><td>7 people</td></tr>
+  <tr><td><code>NEGATIVE_DURATION</code></td><td>Loaded, excluded from Q4</td><td>0 today (guard)</td></tr>
   <tr><td><code>UNMAPPED_PROGRAM</code> / <code>UNMAPPED_CAMPAIGN</code> / <code>INVALID_STATUS</code> / <code>BAD_DATE</code> / <code>BAD_AMOUNT</code></td><td>Quarantined</td><td>0 today. These guard against new problems in future files.</td></tr>
 </table>
 <p><code>ops.rejects</code> stores <code>run_id, source_file, source_row_num, reason_code, severity, details (jsonb), raw_record (jsonb)</code>. The reconciliation check verifies: <b>source rows = loaded + merged duplicates + quarantined</b>, for every file.</p>
@@ -346,7 +364,8 @@
   quality.py         pandera schemas + SQL checks → ops.dq_result
   alerts.py          Slack webhook (stub if unset) + ops.alert
   logging_utils.py   structlog JSON: run_id, step, rows_in/out/rejected, duration_ms
-  flows/weekly.py    Prefect flow: extract → transform → load → checks → refresh → notify
+  orchestrate.py     one run: extract → transform → load + checks → publish (shared by CLI and flow)
+  flow.py            Prefect flow: one task per step, retries, notify, on_failure hook
   cli.py             moringa-pipeline run [--as-of DATE] [--full-refresh] [--source-dir PATH]</pre>
 
 <h3>Run sequence</h3>
@@ -377,14 +396,14 @@
   <tr><td>Referential integrity</td><td>SQL: no fact rows with a missing dimension key (FKs enforce it; the check reports counts per table)</td><td><span class="pill crit">critical</span></td></tr>
   <tr><td>Accepted values</td><td>Status ∈ 5 values; payment type ∈ {payment, refund}; currency ∈ fx table</td><td><span class="pill crit">critical</span></td></tr>
   <tr><td>Row-count reconciliation</td><td>Per file: source rows = loaded + merged duplicates + quarantined. Money: raw KES = reported + duplicates + unattributed</td><td><span class="pill crit">critical</span></td></tr>
-  <tr><td>Freshness</td><td>The newest payment or lead date in the source is no more than 7 days before <code>as_of</code>; and the last successful run was within 8 days (checked by the dashboard)</td><td><span class="pill warn">warning</span> → critical after 14 days</td></tr>
-  <tr><td>Business sanity (extra)</td><td>Reject rate per file &lt; 5%; no outstanding fee below 0; Enrolled ⇒ has a payment; campaign months missing</td><td><span class="pill warn">warning</span></td></tr>
+  <tr><td>Freshness</td><td>The newest payment or lead date in the source is no more than 7 days before <code>as_of</code></td><td><span class="pill warn">warning</span> after 7 days → critical after 14 days</td></tr>
+  <tr><td>Reject rate and business sanity (extra)</td><td>Reject rate per file (warning &gt; 5%, <b>critical &gt; 20%</b>); Enrolled ⇒ has a payment; overpaid beyond a 10 KES tolerance; negative durations; campaign months missing</td><td><span class="pill warn">warning</span></td></tr>
 </table>
 <p><b>How a failure surfaces (three ways):</b> (1) the run raises an error so Prefect marks it failed and retries according to policy; (2) the <code>on_failure</code> hook posts to <code>SLACK_WEBHOOK_URL</code>, or writes to <code>ops.alert</code> and the log if no webhook is set; (3) the dashboard header turns red ("Last refresh failed: showing data from &lt;date&gt;"), read from <code>ops.pipeline_run</code>.</p>
 
 <div class="decision"><div class="hd">Decision 9.1: Prefect weekly flow, Monday 05:00 Africa/Nairobi, with per-step retries</div><div class="bd">
 <p><span class="lbl">Why (README text)</span>Prefect runs the pipeline as plain Python with built-in retries, schedules and failure hooks, and without the scheduler, webserver and metadata database Airflow needs. Monday 05:00 has fresh numbers ready before the Monday meeting the analyst currently prepares for. Retries cover temporary problems (database not ready, file still being written). Deterministic failures such as data-quality checks are not retried, because retrying can't fix them.</p>
-<p><span class="lbl">Retry policy</span>extract: 3 × 5 min · load: 2 × 2 min · checks: 0 · notify: 3 × 30 s.</p>
+<p><span class="lbl">Retry policy</span>connect: 3 × 30 s · extract: 3 × 5 min · transform: 0 · load: 2 × 2 min (not after a failed critical check) · publish: 2 × 2 min · notify: 3 × 30 s.</p>
 </div></div>
 
 <h3>Backfilling 12 months safely (README paragraph)</h3>
@@ -393,7 +412,7 @@
 <!-- ============ 10 ============ -->
 <h2>10. Performance at 1M+ rows (Task 1.3)</h2>
 <ul>
-  <li><b>Scaling data:</b> <code>scripts/generate_scale_data.py</code> builds a reproducible (fixed random seed) synthetic set of at least 1M lead records, with applications and payments in the same proportions, into a separate <code>perf</code> database. Production data is never altered. Volume is generated by the script, not stored in Git.</li>
+  <li><b>Scaling data:</b> <code>scripts/generate_scale_data.py</code> runs the real pipeline, then copies the cleaned warehouse 50 times in SQL (new keys and hashes per copy), giving 1,000,000 lead records with every rate and duration of the real data, into a separate <code>perf</code> database on its own PostgreSQL container. Production data is never altered. Volume is generated by the script, not stored in Git.</li>
   <li><b>Likely slowest query:</b> Q4 (journey percentiles) or Q1 (the person-level funnel), because both group people by first-touch over the whole of <code>fact_lead</code>, then join applications and payments. The choice will be confirmed by measuring all five queries, not assumed.</li>
   <li><b>Tuning plan:</b> measure (<code>EXPLAIN (ANALYZE, BUFFERS)</code>) → add composite and covering indexes on the join and group keys → if still slow, move person-level first-touch into a pre-aggregated materialised view (<code>mart_funnel</code> at intake × program × channel × month grain) with a unique index for <code>REFRESH … CONCURRENTLY</code>.</li>
 </ul>
@@ -442,9 +461,9 @@
 <h2>12. Deployment, security and governance</h2>
 <h3>Delivery</h3>
 <ul>
-  <li><b>docker-compose.yml:</b> <code>db</code> (postgres:16, healthcheck) → <code>migrate</code> (applies numbered SQL files in <code>sql/ddl/</code>, records them in <code>schema_migrations</code>) → <code>pipeline</code> (runs once at start-up so the dashboard has data, then <code>flow.serve()</code> for the schedule) → <code>web</code> (gunicorn). One command: <code>docker compose up --build</code>.</li>
+  <li><b>docker-compose.yml:</b> <code>db</code> (postgres:16, healthcheck) → <code>migrate</code> (applies numbered SQL files in <code>sql/ddl/</code>, records them in <code>schema_migrations</code>) → <code>prefect-server</code> (schedule and UI) → <code>pipeline</code> (one run at start-up so the dashboard has data) and <code>scheduler</code> (<code>flow.serve()</code>, Monday 05:00) → <code>web</code> (gunicorn). One command: <code>docker compose up --build</code>.</li>
   <li><b>Configuration:</b> environment variables only, documented in <code>.env.example</code>. <code>.env</code> is git-ignored. Separate database roles for pipeline, viewer, finance and PII admin.</li>
-  <li><b>CI (GitHub Actions, every push):</b> ruff → pytest (unit tests, plus integration tests against a Postgres service container) → <code>docker build</code>.</li>
+  <li><b>CI (GitHub Actions, every push):</b> ruff → pytest (unit tests, plus integration tests against a Postgres service container) → <code>docker build</code> and a smoke test of the whole compose stack, including a second, idempotent run.</li>
   <li><b>Release and rollback:</b> the image is tagged with the git SHA and promoted unchanged dev → staging → prod. Migrations are forward-only and backward-compatible (add first, remove later), so rolling back means redeploying the previous image tag. Data can be rolled back by restoring the pre-run snapshot or re-running the previous raw files.</li>
 </ul>
 
@@ -454,7 +473,7 @@
   <tr><td>Data minimisation</td><td>The warehouse and marts hold no names, emails or phones. Only <code>pii.person_contact</code> does. Dashboards are aggregate-only.</td></tr>
   <tr><td>Purpose limitation</td><td>Contact data is used only for identity resolution and the funnel. It is documented in the data dictionary with a purpose column.</td></tr>
   <tr><td>Storage limitation</td><td>Retention for raw files (e.g. 24 months) and logs (90 days). Logs never contain personal data: identifiers are logged as person_hash.</td></tr>
-  <tr><td>Integrity and confidentiality</td><td>Database roles, row-level security on revenue, secrets in environment variables, re-identification access logged.</td></tr>
+  <tr><td>Integrity and confidentiality</td><td>Database roles with per-table grants (revenue readable by <code>bi_finance</code> only), enforced again in the app; secrets in environment variables; re-identification access logged.</td></tr>
   <tr><td>Data subject rights (incl. erasure)</td><td>Erasure runbook and suppression list (below).</td></tr>
 </table>
 
