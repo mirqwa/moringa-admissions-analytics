@@ -27,6 +27,9 @@ from __future__ import annotations
 import hmac
 import os
 import secrets
+import threading
+import time
+from collections import defaultdict, deque
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
@@ -132,6 +135,23 @@ def _safe_next(target: str | None) -> str:
     return "/dashboard/"
 
 
+# Brute-force protection: failed sign-ins per client address, over a sliding window. Kept in
+# each worker process's memory (gunicorn runs 2, so up to 2x the limit in total); production
+# behind a proxy would use a shared store or the proxy's own rate limiting, and ProxyFix so
+# that remote_addr is the client's address rather than the proxy's.
+MAX_FAILED_LOGINS = 5
+LOGIN_WINDOW_SECONDS = 15 * 60
+_failed_logins: dict[str, deque[float]] = defaultdict(deque)
+_failed_lock = threading.Lock()
+
+
+def _recent_failures(client: str, now: float) -> deque[float]:
+    failures = _failed_logins[client]
+    while failures and now - failures[0] > LOGIN_WINDOW_SECONDS:
+        failures.popleft()
+    return failures
+
+
 @bp.route("/login", methods=["GET", "POST"])
 def login():
     error = None
@@ -139,11 +159,26 @@ def login():
         sent = request.form.get("csrf_token", "")
         if not hmac.compare_digest(sent, session.get("csrf_token", "")):
             abort(400, "invalid form token: reload the page and try again")
+        client, now = request.remote_addr or "unknown", time.monotonic()
+        with _failed_lock:
+            failures = _recent_failures(client, now)
+            if len(failures) >= MAX_FAILED_LOGINS:
+                wait = int(LOGIN_WINDOW_SECONDS - (now - failures[0])) + 1
+                page = render_template_string(
+                    LOGIN_PAGE,
+                    error=f"Too many failed sign-ins. Try again in {wait // 60 + 1} minutes.",
+                    csrf_token=_csrf_token(),
+                )
+                return page, 429, {"Retry-After": str(wait)}
         user = authenticate(request.form.get("username", "").strip(), request.form.get("password", ""))
         if user:
+            with _failed_lock:
+                _failed_logins.pop(client, None)
             session.clear()  # new session on login (no session fixation)
             login_user(user)
             return redirect(_safe_next(request.args.get("next")))
+        with _failed_lock:
+            _recent_failures(client, now).append(now)
         error = "Wrong user name or password."
     return render_template_string(LOGIN_PAGE, error=error, csrf_token=_csrf_token()), 401 if error else 200
 

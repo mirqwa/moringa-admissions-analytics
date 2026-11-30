@@ -179,6 +179,28 @@ def test_wrong_password_and_missing_form_token_are_refused(app):
     assert no_token.status_code == 400
 
 
+def test_repeated_failed_sign_ins_are_throttled_per_client(app):
+    """5 failed attempts from one address within 15 minutes: further attempts get 429, even with
+    the right password; another address is unaffected."""
+    attacker = app.test_client()
+    attacker.environ_base["REMOTE_ADDR"] = "203.0.113.7"
+    token = form_token(attacker)
+    for _ in range(5):
+        guess = {"username": "finance", "password": "guess", "csrf_token": token}
+        wrong = attacker.post("/login", data=guess)
+        assert wrong.status_code == 401
+    right = {"username": "finance", "password": PASSWORDS["finance"], "csrf_token": token}
+    blocked = attacker.post("/login", data=right)
+    assert blocked.status_code == 429 and int(blocked.headers["Retry-After"]) > 0
+    assert "Too many failed sign-ins" in blocked.get_data(as_text=True)
+
+    someone_else = app.test_client()
+    someone_else.environ_base["REMOTE_ADDR"] = "198.51.100.4"
+    token = form_token(someone_else)
+    ok = someone_else.post("/login", data={**right, "csrf_token": token})
+    assert ok.status_code == 302
+
+
 def test_login_never_redirects_to_another_site(app):
     client = app.test_client()
     token = form_token(client)
