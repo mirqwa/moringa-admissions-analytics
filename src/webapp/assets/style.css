@@ -1,47 +1,73 @@
-/* Dashboard styles. Colours are the validated chart palette's chrome and ink tokens. */
+/* Dashboard styles in Moringa School's theme (moringaschool.com: navy #101f3c, orange #fa510f,
+   peach #feb281, blue #0a96c1, Gotham Rounded, pill buttons, rounded cards).
+   Text colours are chosen for WCAG contrast, not copied blindly:
+   - orange is an accent (lines, underlines, button fills), never small text on white (3.4:1);
+   - buttons are navy text on orange (4.9:1), not white on orange (3.4:1);
+   - links use a darker shade of Moringa blue, #07769a (5.2:1; #0a96c1 is 3.4:1).
+   Gotham Rounded is Moringa's licensed font: it is named first, used where installed, never
+   bundled here. Status colours (good, warning, critical) are reserved for run status. */
 :root {
-  --surface: #ffffff; --page: #f9f9f9; --ink: #191919; --ink-2: #666666;
-  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11, 11, 11, 0.10);
-  --accent: #257de0; --good: #0aac23; --good-text: #006c10; --critical: #dc3c3d; --warning: #fbb315;
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink);
+  --navy: #101f3c; --orange: #fa510f; --peach: #feb281; --link: #07769a;
+  --surface: #ffffff; --page: #f6f7fb; --ink: #101f3c; --ink-2: #5a6478; --ink-on-navy: #c9d1e0;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(16, 31, 60, 0.10);
+  --good: #0aac23; --critical: #dc3c3d; --warning: #fbb315;
+  font-family: "Gotham Rounded", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink);
 }
 body { margin: 0; background: var(--page); }
 .page { max-width: 1280px; margin: 0 auto; padding: 16px 24px 32px; }
-.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 24px; margin-bottom: 12px; }
-.top h1 { font-size: 22px; font-weight: 600; margin: 0; }
-.status { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; color: var(--ink-2); font-size: 14px; flex: 1; }
-.user { font-size: 14px; color: var(--ink-2); display: flex; gap: 12px; }
-.user a { color: var(--accent); }
-.badge { font-weight: 600; color: var(--ink); }
-.badge .dot { font-size: 10px; vertical-align: 1px; color: var(--ink-2); }
+
+/* Header: a navy band with Moringa's orange accent line */
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-bottom: 14px;
+       background: var(--navy); color: #ffffff; border-radius: 16px; padding: 14px 20px;
+       border-bottom: 4px solid var(--orange); }
+.top h1 { font-size: 22px; font-weight: 700; margin: 0; color: #ffffff; letter-spacing: 0.2px; }
+.status { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; color: var(--ink-on-navy); font-size: 14px; flex: 1; }
+.user { font-size: 14px; color: var(--ink-on-navy); display: flex; gap: 12px; align-items: center; }
+.user a { color: var(--peach); font-weight: 600; text-decoration: none; }
+.user a:hover { text-decoration: underline; }
+.badge { font-weight: 600; color: #ffffff; }
+.badge .dot { font-size: 10px; vertical-align: 1px; color: var(--ink-on-navy); }
 .badge-succeeded .dot { color: var(--good); }
 .badge-failed .dot { color: var(--critical); }
 .badge-running .dot { color: var(--warning); }
-.banner { flex-basis: 100%; padding: 8px 12px; border-radius: 6px; background: #fff7e0; color: var(--ink); }
+.banner { flex-basis: 100%; padding: 8px 12px; border-radius: 10px; background: #fff7e0; color: var(--ink); }
 .banner-failed { background: #fdecec; border-left: 4px solid var(--critical); }
+
+/* Filters */
 .filters { display: grid; grid-template-columns: 1fr 1fr 1fr 1.3fr auto; gap: 16px; align-items: end;
-           background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; }
-.filters label { display: block; font-size: 13px; color: var(--ink-2); margin-bottom: 4px; }
+           background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px 18px; margin-bottom: 14px; }
+.filters label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin-bottom: 4px; }
 .filters .hint { font-size: 12px; color: var(--ink-2); margin-top: 4px; }
-button.secondary { background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 8px 14px;
-                   font: inherit; color: var(--ink); cursor: pointer; }
-button.secondary:hover { background: var(--page); }
+button.secondary { background: var(--orange); border: 0; border-radius: 9999px; padding: 9px 20px;
+                   font: inherit; font-weight: 700; color: var(--navy); cursor: pointer; }
+button.secondary:hover { background: var(--navy); color: #ffffff; }
+button.secondary:focus-visible { outline: 3px solid var(--peach); outline-offset: 2px; }
+
+/* Tabs: the selected tab is underlined in orange (Dash sets inline styles, hence !important) */
 .tabs { margin-bottom: 12px; }
+.tab { border: 0 !important; border-bottom: 3px solid transparent !important; background: transparent !important;
+       color: var(--ink-2) !important; font-weight: 600; padding: 12px 18px !important; }
+.tab--selected { border-bottom: 3px solid var(--orange) !important; color: var(--ink) !important;
+                 background: var(--surface) !important; border-radius: 12px 12px 0 0; }
+.tab:hover { color: var(--ink) !important; }
+
+/* Tiles and cards */
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 12px 0; }
-.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; }
-.tile-label { font-size: 13px; color: var(--ink-2); }
-.tile-value { font-size: 28px; font-weight: 600; margin: 2px 0; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px 18px;
+        border-top: 4px solid var(--peach); }
+.tile-label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.tile-value { font-size: 28px; font-weight: 700; margin: 2px 0; color: var(--ink); }
 .tile-detail { font-size: 13px; color: var(--ink-2); }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin: 12px 0; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px; margin: 12px 0; }
 .grid-2 .card { margin: 0; }
-.card h3 { font-size: 16px; font-weight: 600; margin: 0 0 2px; }
+.card h3 { font-size: 16px; font-weight: 700; margin: 0 0 2px; color: var(--ink); }
 .card .subtitle { font-size: 13px; color: var(--ink-2); margin: 0 0 8px; }
 .card .note, .note { font-size: 12px; color: var(--ink-2); margin: 8px 0 0; }
 .scope-note { font-size: 13px; color: var(--ink-2); margin: 12px 0 0; }
-.empty { padding: 32px 16px; text-align: center; color: var(--ink-2); background: var(--page); border-radius: 6px; }
+.empty { padding: 32px 16px; text-align: center; color: var(--ink-2); background: var(--page); border-radius: 12px; }
 .table-view { margin-top: 8px; font-size: 13px; }
-.table-view summary { cursor: pointer; color: var(--accent); margin-bottom: 6px; }
+.table-view summary { cursor: pointer; color: var(--link); font-weight: 600; margin-bottom: 6px; }
 .plain-list { margin: 0; padding-left: 18px; line-height: 1.8; }
 .footer { font-size: 12px; color: var(--ink-2); margin-top: 24px; }
 @media (max-width: 900px) {

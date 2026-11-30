@@ -1,10 +1,15 @@
-body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f9f9f9;
-       font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #191919; }
-.card { background: #fff; border: 1px solid rgba(11, 11, 11, 0.10); border-radius: 10px; padding: 28px 32px; width: 320px; }
-h1 { font-size: 20px; margin: 0 0 4px; } .sub, .hint { color: #666; font-size: 14px; margin: 0 0 16px; }
+/* Login page in Moringa School's theme: a white card on navy, with an orange accent and button.
+   Button text is navy on orange (4.9:1 contrast); white on orange would be 3.4:1. */
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #101f3c;
+       font-family: "Gotham Rounded", system-ui, -apple-system, "Segoe UI", sans-serif; color: #101f3c; }
+.card { background: #fff; border-radius: 16px; padding: 28px 32px; width: 320px; border-top: 5px solid #fa510f;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); }
+h1 { font-size: 20px; font-weight: 700; margin: 0 0 4px; } .sub, .hint { color: #5a6478; font-size: 14px; margin: 0 0 16px; }
 .hint { margin: 16px 0 0; font-size: 12px; }
-label { display: block; font-size: 13px; color: #666; margin: 12px 0 4px; }
-input { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #c2c2c2; border-radius: 6px; font: inherit; }
-button { margin-top: 18px; width: 100%; padding: 10px; border: 0; border-radius: 6px; background: #257de0; color: #fff;
-         font: inherit; font-weight: 600; cursor: pointer; }
-.error { background: #fdecec; border-left: 4px solid #dc3c3d; padding: 8px 10px; font-size: 14px; }
+label { display: block; font-size: 13px; font-weight: 600; color: #101f3c; margin: 12px 0 4px; }
+input { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid #c2c2c2; border-radius: 10px; font: inherit; }
+input:focus { outline: 3px solid #feb281; outline-offset: 1px; border-color: #fa510f; }
+button { margin-top: 20px; width: 100%; padding: 11px; border: 0; border-radius: 9999px; background: #fa510f; color: #101f3c;
+         font: inherit; font-weight: 700; cursor: pointer; }
+button:hover { background: #101f3c; color: #fff; }
+.error { background: #fdecec; border-left: 4px solid #dc3c3d; padding: 8px 10px; font-size: 14px; border-radius: 6px; }
