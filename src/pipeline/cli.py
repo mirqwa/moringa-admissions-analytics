@@ -1,6 +1,7 @@
 """Command-line entry point.
 
     moringa-pipeline run [--steps extract,transform,load,checks] [--source-dir PATH] [--as-of YYYY-MM-DD]
+                         [--delta leads,payments] [--accept-smaller leads]
 
 By default all steps run; the data-quality checks run inside the load
 transaction, so a critical failure leaves the warehouse unchanged. The exit
@@ -18,6 +19,7 @@ from pathlib import Path
 import psycopg
 
 from pipeline.config import ConfigError, load_settings
+from pipeline.extract import DeliveryPolicy
 from pipeline.logging_utils import configure_logging, get_logger
 from pipeline.orchestrate import STEPS as AVAILABLE_STEPS
 from pipeline.orchestrate import execute_run
@@ -46,7 +48,23 @@ def build_parser() -> argparse.ArgumentParser:
         "--as-of", type=date.fromisoformat, help="the run's 'today' (default: AS_OF_DATE or today)"
     )
     run.add_argument("--triggered-by", default="manual", choices=["manual", "schedule", "backfill", "test"])
+    run.add_argument(
+        "--delta",
+        type=_parse_sources,
+        default=frozenset(),
+        help="sources delivered as delta files (only new or changed rows): no size check",
+    )
+    run.add_argument(
+        "--accept-smaller",
+        type=_parse_sources,
+        default=frozenset(),
+        help="sources whose full export really shrank (confirmed with the source owner)",
+    )
     return parser
+
+
+def _parse_sources(value: str) -> frozenset[str]:
+    return frozenset(s.strip() for s in value.split(",") if s.strip())
 
 
 def run_pipeline(args: argparse.Namespace) -> int:
@@ -64,6 +82,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
                 steps=args.steps,
                 triggered_by=args.triggered_by,
                 webhook_url=settings.slack_webhook_url,
+                delivery=DeliveryPolicy.from_settings(settings, args.delta, args.accept_smaller),
             )
         except RunInProgressError as exc:
             log.error("run_refused", error=str(exc))

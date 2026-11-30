@@ -7,7 +7,7 @@ from decimal import Decimal
 
 import pytest
 
-from pipeline.extract import extract_source
+from pipeline.extract import DeliveryPolicy, extract_source
 from pipeline.load import LOAD_STEPS, LoadError, load_campaigns, load_intakes, load_warehouse
 from pipeline.runs import start_run
 from pipeline.transform.run import run_transform
@@ -178,7 +178,7 @@ def test_delta_file_updates_one_lead_and_inserts_one(fresh_warehouse, tmp_path):
         + "facebook-data-science-2026-11,Facebook,2026-11-10,2026-11-10 12:00:00\n"
     )
     run_id = start_run(conn, AS_OF, "test")
-    extract_source(conn, run_id, "leads", delta)
+    extract_source(conn, run_id, "leads", delta, DeliveryPolicy(delta=frozenset({"leads"})))
     run_transform(conn, run_id, AS_OF, HMAC_KEY)
     counts = {r.table: r for r in load_warehouse(conn, run_id)}
 
@@ -209,7 +209,7 @@ def test_new_fee_closes_old_version_and_reprices_later_intakes(fresh_warehouse, 
     fees = tmp_path / "program_fees.csv"
     fees.write_text("program,effective_from,fee_kes\nData Science,2026-09-01,220000\n")  # delta: one new fee
     run_id = start_run(conn, AS_OF, "test")
-    extract_source(conn, run_id, "program_fees", fees)
+    extract_source(conn, run_id, "program_fees", fees, DeliveryPolicy(delta=frozenset({"program_fees"})))
     run_transform(conn, run_id, AS_OF, HMAC_KEY)
     load_warehouse(conn, run_id)
 

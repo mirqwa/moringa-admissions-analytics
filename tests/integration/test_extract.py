@@ -16,7 +16,14 @@ from psycopg import sql
 
 from pipeline import cli
 from pipeline.config import PROJECT_ROOT
-from pipeline.extract import ExtractError, extract_all, extract_source
+from pipeline.extract import (
+    DeliveryPolicy,
+    ExtractError,
+    FileNotReadyError,
+    FileRejectedError,
+    extract_all,
+    extract_source,
+)
 from pipeline.migrate import migrate
 from pipeline.runs import start_run
 
@@ -180,6 +187,96 @@ def test_steps_are_logged_in_step_log(conn, run_id):
     assert rows == sorted((f"extract.{s}", "succeeded", n, n) for s, n in GOLDEN_RAW_COUNTS.items())
 
 
+# ------------------------------------------- which refusals are worth retrying
+
+
+@pytest.mark.parametrize(
+    ("content", "kind", "message"),
+    [
+        (b"intake,startdate\n2026-01,2026-01-12\n", FileRejectedError, "header does not match"),
+        (b"intake,intake\n", FileRejectedError, "duplicate column"),
+        ("intake,start_date\n2026-01,12 Janv\xe9\n".encode("latin-1"), FileRejectedError, "not UTF-8"),
+        (b"", FileNotReadyError, "file is empty"),
+        (b"intake,start_date\n2026-01,2026-01-12\n2026-03", FileNotReadyError, "line 3 has 1 fields"),
+    ],
+)
+def test_wrong_shape_is_rejected_and_an_incomplete_file_is_not_ready(
+    conn, run_id, tmp_path, content, kind, message
+):
+    """Not ready = may still be copying (retried); rejected = retrying cannot help (alert at once)."""
+    path = tmp_path / "intakes.csv"
+    path.write_bytes(content)
+    with pytest.raises(kind, match=message):
+        extract_source(conn, run_id, "intakes", path)
+    assert raw_count(conn, "intakes") == 0
+
+
+def test_a_missing_file_is_not_ready(conn, run_id, tmp_path):
+    with pytest.raises(FileNotReadyError, match="not found"):
+        extract_source(conn, run_id, "leads", tmp_path / "leads.csv")
+
+
+# ------------------------------------------- suspiciously small files
+
+
+def first_rows(path: Path, n: int, target: Path) -> Path:
+    """A copy of a source file cut after n data rows (a truncated export)."""
+    lines = path.read_text(encoding="utf-8-sig").splitlines(keepends=True)
+    target.write_text("".join(lines[: n + 1]))
+    return target
+
+
+def source_files(conn) -> list[tuple]:
+    return conn.execute(
+        "SELECT row_count, is_delta FROM ops.source_file WHERE source_name = 'leads' ORDER BY loaded_at"
+    ).fetchall()
+
+
+def test_a_truncated_full_export_is_refused_and_nothing_is_stored(conn, run_id, tmp_path):
+    extract_source(conn, run_id, "leads", DATA / "leads.csv")
+    cut = first_rows(DATA / "leads.csv", 2000, tmp_path / "leads.csv")  # 10% of the rows
+    with pytest.raises(
+        FileNotReadyError, match=r"2,000 rows, but the previous full export had 20,000"
+    ) as err:
+        extract_source(conn, run_id, "leads", cut)
+    assert "--delta leads" in str(err.value) and "--accept-smaller leads" in str(err.value)
+    assert raw_count(conn, "leads") == 20000 and source_files(conn) == [(20000, False)]
+
+
+def test_a_moderately_smaller_export_passes(conn, run_id, tmp_path):
+    extract_source(conn, run_id, "leads", DATA / "leads.csv")
+    extract_source(conn, run_id, "leads", first_rows(DATA / "leads.csv", 12000, tmp_path / "leads.csv"))
+    assert source_files(conn) == [(20000, False), (12000, False)]  # 60% >= the 50% threshold
+
+
+def test_a_declared_delta_is_accepted_and_never_becomes_the_reference(conn, run_id, tmp_path):
+    extract_source(conn, run_id, "leads", DATA / "leads.csv")
+    delta = first_rows(DATA / "leads.csv", 50, tmp_path / "delta.csv")
+    extract_source(conn, run_id, "leads", delta, DeliveryPolicy(delta=frozenset({"leads"})))
+    assert source_files(conn) == [(20000, False), (50, True)]
+    # A later truncated FULL export is still compared with the 20,000-row export, not with the delta.
+    cut = first_rows(DATA / "leads.csv", 3000, tmp_path / "leads.csv")
+    with pytest.raises(FileNotReadyError, match="previous full export had 20,000"):
+        extract_source(conn, run_id, "leads", cut)
+
+
+def test_accept_smaller_takes_a_genuinely_smaller_export_as_the_new_reference(conn, run_id, tmp_path):
+    extract_source(conn, run_id, "leads", DATA / "leads.csv")
+    smaller = first_rows(DATA / "leads.csv", 5000, tmp_path / "leads.csv")
+    extract_source(conn, run_id, "leads", smaller, DeliveryPolicy(accept_smaller=frozenset({"leads"})))
+    assert source_files(conn) == [(20000, False), (5000, False)]
+
+
+def test_threshold_comes_from_config(settings):
+    policy = DeliveryPolicy.from_settings(settings, ["leads"])
+    assert (policy.min_row_ratio, policy.delta) == (0.5, frozenset({"leads"}))
+
+
+def test_an_unknown_source_in_a_declaration_is_rejected(conn, run_id):
+    with pytest.raises(FileRejectedError, match=r"unknown source\(s\) \['lead'\]"):
+        extract_all(conn, run_id, DATA, SOURCES, DeliveryPolicy(delta=frozenset({"lead"})))
+
+
 # --------------------------------------------------------------------------- CLI
 
 
@@ -220,3 +317,21 @@ def test_cli_failure_exits_non_zero_and_marks_run_failed(cli_env, tmp_path, caps
 def test_cli_rejects_unknown_step():
     with pytest.raises(SystemExit):
         cli.main(["run", "--steps", "extract,teleport"])
+
+
+def test_cli_refuses_a_truncated_export_and_accepts_it_declared_as_delta(cli_env, data_copy, capsys):
+    """End to end: the full run refuses a cut-off leads.csv; with --delta leads it loads it."""
+    assert cli.main(["run", "--source-dir", str(data_copy), "--as-of", "2026-11-20"]) == 0
+    first_rows(DATA / "leads.csv", 100, data_copy / "leads.csv")
+    args = ["run", "--source-dir", str(data_copy), "--as-of", "2026-11-20"]
+
+    assert cli.main(args) == 1
+    with psycopg.connect(cli_env) as c:
+        error = c.execute("SELECT error FROM ops.pipeline_run ORDER BY started_at DESC LIMIT 1").fetchone()[0]
+        assert "FileNotReadyError" in error and "100 rows" in error
+        assert c.execute("SELECT count(*) FROM dw.fact_lead").fetchone()[0] == 20000  # untouched
+
+    assert cli.main([*args, "--delta", "leads"]) == 0  # the same file, declared as a delta
+    with psycopg.connect(cli_env) as c:
+        assert c.execute("SELECT count(*) FROM dw.fact_lead").fetchone()[0] == 20000  # 100 unchanged rows
+        assert c.execute("SELECT bool_or(is_delta) FROM ops.source_file").fetchone()[0]
