@@ -56,6 +56,20 @@ make pipeline        # one run (moringa-pipeline run; --help for options)
 make web             # dashboard on http://localhost:8050
 ```
 
+**Dependencies are locked.** `requirements/runtime.lock` (what the image installs) and
+`requirements/dev.lock` (plus pytest and ruff, what CI installs) pin every package, including
+indirect ones, to an exact version **with hashes**, so every build installs the same, verified
+files. `pyproject.toml` keeps the version ranges.
+- **After changing `pyproject.toml`:** run `make lock` (it resolves for Python 3.12, the
+  version of the image and CI, inside the official image), run the tests, and commit the locks.
+- **Updates** arrive as Dependabot pull requests each Monday (Python packages, GitHub Actions,
+  the base image), so CI tests every update before it's merged.
+- **CI runs `pip-audit`** on the runtime lock, and fails on any package with a known
+  vulnerability.
+- `make install` (Python 3.10+) installs from the ranges, for quick local development. For
+  exactly what CI runs, use Python 3.12 and run
+  `pip install --require-hashes -r requirements/dev.lock && pip install --no-deps -e .`.
+
 ## Testing
 
 ```bash
