@@ -132,8 +132,8 @@ roles.
   so nothing links them to the individual.
 
 **Avoid reloading.** Only the person's HMAC is added to `ops.erasure_suppression`. The
-transform drops matching rows on every future run. Backups expire on their schedule; after any
-restore, the erasure register is applied again.
+transform drops matching rows on every future run. Backups are kept 14 days, and every
+restore automatically re-applies the erasure register (tested in CI).
 
 **Prove it.** The erasure record holds the request reference, timestamps and the row counts
 per table, with no personal data. Before committing, the function checks that nothing

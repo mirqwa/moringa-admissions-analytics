@@ -14,6 +14,8 @@
 #              (a flow's temporary in-process server can run flows but cannot schedule them)
 #   scheduler  serves the weekly deployment (Monday 05:00 Africa/Nairobi) and runs it
 #   web        the dashboard on http://localhost:${WEB_PORT:-8050} (gunicorn)
+#   backup     a pg_dump at start and then daily into the backups volume, keeping 14, with the
+#              erasure register; restore with `make restore FILE=...` (scripts/backup/)
 #
 # web starts as soon as the schema exists and shows "No successful pipeline run
 # yet" until the first run publishes; it needs no restart afterwards.
@@ -159,7 +161,31 @@ services:
       retries: 6
     restart: unless-stopped
 
+  # Backups (scripts/backup/): pg_dump at start, then every BACKUP_INTERVAL_SECONDS, keeping the
+  # newest BACKUP_KEEP, plus the erasure register that every restore re-applies. Dumps contain
+  # personal data: BACKUP_DIR may point at an encrypted disk; in the cloud, use the managed
+  # database's backups (docs/cloud_design.md) and keep the register job.
+  backup:
+    image: postgres:16-alpine
+    command: ["sh", "/scripts/backup.sh", "loop"]
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+    volumes:
+      - ./scripts/backup:/scripts:ro
+      - ${BACKUP_DIR:-backups}:/backups
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
 volumes:
   pgdata:
   prefect:
   perfdata:
+  backups:

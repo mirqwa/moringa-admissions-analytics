@@ -1,4 +1,5 @@
-.PHONY: install lock lint test test-unit smoke db migrate up down pipeline web perf-db perf-data perf-bench perf-down
+.PHONY: install lock lint test test-unit smoke db migrate up down pipeline web perf-db perf-data perf-bench perf-down \
+        backup backups restore backup-selftest
 
 install:
 	pip install -e ".[dev]"
@@ -22,6 +23,21 @@ test-unit:
 # Against the running stack (docker compose up): schedule registered, roles enforced over HTTP
 smoke:
 	python scripts/smoke_stack.py
+
+# Backups (the `backup` service; scripts/backup/). Restoring the live database needs CONFIRM=yes:
+#   make restore FILE=moringa_dw_20261130T050000Z.dump CONFIRM=yes
+backup:
+	docker compose exec backup sh /scripts/backup.sh once
+
+backups:
+	docker compose exec backup ls -lh /backups
+
+restore:
+	docker compose exec -e CONFIRM=$(CONFIRM) backup sh /scripts/restore.sh $(FILE)
+
+# Backup -> erase someone -> restore the older backup -> still erased (scratch databases only)
+backup-selftest:
+	docker compose exec -T backup sh /scripts/selftest.sh
 
 db:
 	docker compose up -d db

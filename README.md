@@ -258,7 +258,14 @@ The raw layer keeps every file version, so any month can be replayed later.
 - **Rolling back the code:** redeploy the previous image tag.
 - **Rolling back data:** a bad load never publishes, because the checks roll it back. For
   anything that got through, re-run the pipeline on the previous file versions from raw, or
-  restore the point-in-time backup taken before the run.
+  restore the backup taken before the run.
+- **Backups:** the `backup` service takes a `pg_dump` at start and then daily, keeping the
+  newest 14 (`BACKUP_KEEP`, `BACKUP_INTERVAL_SECONDS`). `make backups` lists them, `make backup`
+  takes one now, and `make restore FILE=<dump> CONFIRM=yes` restores the live database in one
+  transaction. Dumps contain personal data, so each backup also saves the **erasure register**
+  (HMACs only, merged and never shrunk), and **every restore re-applies it**: an old backup
+  can't bring back someone erased since. `make backup-selftest`, also run in CI, proves both
+  on throw-away databases.
 
 ## Known limitations and next steps (in priority order)
 
