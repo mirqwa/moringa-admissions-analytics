@@ -25,6 +25,7 @@ MARTS = (
     "mart_revenue",
     "mart_person_journey",
     "mart_reconciliation",
+    "mart_cash_monthly",
 )
 
 
