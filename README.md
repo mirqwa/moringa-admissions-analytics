@@ -56,7 +56,7 @@ make web             # dashboard on http://localhost:8050
 make test            # ruff: make lint
 ```
 
-The suite has 341 tests: unit tests for every cleaning rule, and integration tests that run the
+The suite has 356 tests: unit tests for every cleaning rule, and integration tests that run the
 real pipeline against throw-away databases and assert the final tables. They also cover the
 marts' golden figures, the dashboard's roles and speed, the Prefect retries, erasure, and the
 1M-row generator.
@@ -134,7 +134,22 @@ scripts/        generate_scale_data.py · benchmark_queries.py
 
 ## Data cleaning rules
 
-Every rule is a pure function in `src/pipeline/transform/` with unit tests, and the alias
+**Whole files are checked first, at extract** (`src/pipeline/extract.py`), before any row is
+stored. The expected columns come from the `raw` table definitions (`sql/ddl/060_raw.sql`).
+
+| A file is refused if… | Kind | Retried? |
+|---|---|---|
+| it is missing or empty, or a line has the wrong number of fields (cut off mid-copy) | not ready | yes: it may still be arriving |
+| it has **fewer than half the rows of the last full export** of the same source (`extract.min_row_ratio` in `config/pipeline.yaml`) | not ready | yes |
+| its header has a missing, extra, renamed or duplicate column, or it isn't UTF-8 | rejected | no: the alert goes out at once |
+
+A refused file stops the run before anything reaches staging. A **delta file** (only new or
+changed rows) is expected to be small: declare it with `--delta leads` (both
+`moringa-pipeline run` and `moringa-flow run`). It is then not size-checked, and it never
+becomes the reference for the next check. For a full export that genuinely shrank, confirm with
+the source owner, then use `--accept-smaller leads`.
+
+**Then rows and fields are cleaned, in transform.** Every rule is a pure function in `src/pipeline/transform/` with unit tests, and the alias
 tables are CSV files in `config/` that the business can review. **Nothing is guessed.** A value
 that can't be trusted is set to NULL and logged, or the row is quarantined in `ops.rejects` with
 a reason code. Each file is reconciled: raw = staged + merged + quarantined + suppressed.
@@ -173,10 +188,11 @@ weekly job. A small Prefect server holds the schedule and shows every run. Monda
 
 **Retry policy** (`config/pipeline.yaml`): connect 3 × 30 s · extract 3 × 5 min · transform
 0 · load 2 × 2 min · publish 2 × 2 min · notify 3 × 30 s.
-- Temporary problems are retried: the database restarting, or a file still being copied. A
-  connection lost mid-run reconnects and finishes the same run.
-- Deterministic failures are not retried, because they would fail the same way. A failed
-  critical check is one of them.
+- Temporary problems are retried: the database restarting, or a file missing, cut off or too
+  small because it is still being copied. A connection lost mid-run reconnects and finishes the
+  same run.
+- Deterministic failures are not retried, because they would fail the same way: a file with
+  the wrong header, duplicate columns or a non-UTF-8 encoding, and a failed critical check.
 - Overlapping runs are refused by an advisory lock.
 
 **How a failure surfaces:**
@@ -226,8 +242,9 @@ The raw layer keeps every file version, so any month can be replayed later.
    This is proposed in the governance doc but not built.
 5. **Dated exchange rates:** one static rate (USD = 129) is used; the rate table already
    supports dated rows.
-6. **Deletions in the sources are not propagated:** the extracts don't say whether they are
-   full or delta files, so rows are never deleted, except by erasure.
+6. **Deletions in the sources are not propagated:** a row missing from a later full export is
+   kept, not deleted (only erasure deletes). Now that full and delta files are told apart,
+   full exports could drive deletions, after agreeing the rule with the source owners.
 7. **Replace `dash_table.DataTable`**, which Dash has deprecated, with `dash-ag-grid`.
 8. **Smaller images:** one 617 MB image serves every service, mostly because of Prefect's
    server.

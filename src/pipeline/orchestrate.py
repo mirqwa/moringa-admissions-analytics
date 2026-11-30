@@ -26,7 +26,7 @@ from typing import Any
 import psycopg
 
 from pipeline.alerts import send_alert
-from pipeline.extract import extract_all
+from pipeline.extract import DEFAULT_POLICY, DeliveryPolicy, extract_all
 from pipeline.load import load_warehouse
 from pipeline.logging_utils import bind_run, get_logger
 from pipeline.publish import refresh_marts
@@ -104,11 +104,13 @@ class PipelineRun:
         triggered_by: str = "manual",
         webhook_url: str | None = None,
         reconnect: Callable[[], psycopg.Connection] | None = None,
+        delivery: DeliveryPolicy = DEFAULT_POLICY,
     ):
         self.conn = conn
         self.as_of, self.source_dir, self.sources, self.hmac_key = as_of, source_dir, sources, hmac_key
         self.steps, self.triggered_by, self.webhook_url = list(steps), triggered_by, webhook_url
         self._reconnect = reconnect
+        self.delivery = delivery
         self.outcome: RunOutcome | None = None
         self.step = "start"
 
@@ -153,7 +155,7 @@ class PipelineRun:
 
     def extract(self) -> None:
         conn = self._ready("extract")
-        for r in extract_all(conn, self.run_id, self.source_dir, self.sources):
+        for r in extract_all(conn, self.run_id, self.source_dir, self.sources, self.delivery):
             self.outcome.row_counts[f"raw.{r.source}"] = r.rows
 
     def transform(self) -> None:

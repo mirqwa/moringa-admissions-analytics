@@ -16,6 +16,12 @@ schemas:
   warehouse: dw
   ops: ops   # run log, rejects, data-quality results
 
+# Extract: a full export with fewer than this share of the rows of the previous full
+# version of the same source is refused as probably truncated. Delta files (only new
+# or changed rows) are declared per run with --delta <source> and are not compared.
+extract:
+  min_row_ratio: 0.5
+
 # Weekly schedule and retry policy (design section 9, decision 9.1).
 # Retries cover temporary problems (database not ready, a file still being
 # written). Deterministic failures are not retried: the transform, and a load
@@ -27,7 +33,7 @@ schedule:
   timezone: Africa/Nairobi
 retries:
   connect:   {retries: 3, delay_seconds: 30}
-  extract:   {retries: 3, delay_seconds: 300}
+  extract:   {retries: 3, delay_seconds: 300}   # only while a file may still be arriving
   transform: {retries: 0, delay_seconds: 0}
   load:      {retries: 2, delay_seconds: 120}   # not on a failed data-quality check
   publish:   {retries: 2, delay_seconds: 120}
