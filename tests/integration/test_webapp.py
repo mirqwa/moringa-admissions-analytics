@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import time
 import uuid
@@ -411,7 +412,8 @@ def test_new_views_on_screen(app):
 
 def test_deeper_views_on_screen(app):
     finance = signed_in(app, "finance")
-    steps = call(finance, [("funnel-steps-chart", "children")]).get_data(as_text=True)
+    # decoded, not raw text: the JSON may escape "→" as \u2192 (it does on CI)
+    steps = json.dumps(call(finance, [("funnel-steps-chart", "children")]).get_json(), ensure_ascii=False)
     assert "Channels differ most at Lead → application: 10% to 53%" in steps
     programs = call(finance, [("funnel-program-chart", "children")]).get_data(as_text=True)
     assert "Cybersecurity" in programs and "17.5%" in programs
