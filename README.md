@@ -342,7 +342,7 @@ CI also found a problem the local setup could not: pandas 3 on Python 3.12 (PR #
 
 ## Use of AI tools
 
-I made or approved the design decisions: what to build and in what order, how to model and
+The design decisions were mainly mine: what to build and in what order, how to model and
 clean the data, how to handle the ambiguous cases, which orchestrator to use (I switched from
 Prefect to Airflow, which I know well enough to operate and explain), and how the work should be
 reviewed (one pull request at a time, with real dates). I used Claude Code (Anthropic's coding
