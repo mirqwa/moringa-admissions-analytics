@@ -28,6 +28,15 @@ DE_EMPHASIS = "#a3a3a3"
 # Colour follows the channel, never its rank.
 CHANNEL_COLORS = dict(zip(("Facebook", "Google", "Instagram", "LinkedIn", "TikTok"), SERIES, strict=False))
 
+# Sequential ramp (one hue, light -> dark) for magnitude on a grid (the funnel heatmap): the
+# dataviz reference blue, steps 100-700. Text on each cell is navy or white, whichever has the
+# higher WCAG contrast with that cell (text_on): at least 4.77:1 on every step. Step 450
+# (#257de0) is left out: neither navy (3.9:1) nor white (4.1:1) reaches 4.5:1 on it.
+SEQUENTIAL = (
+    "#cce3fd", "#b6d5f8", "#9dc8f7", "#84b9f3", "#6aabf1", "#519ced", "#338ced",
+    "#2370cd", "#1b64be", "#1757ac", "#0f4a96", "#0e3d7e",
+)  # fmt: skip
+
 FONT = '"Gotham Rounded", system-ui, -apple-system, "Segoe UI", sans-serif'
 NO_DATA = "No data for these filters. Clear or widen the filters above."
 
@@ -140,6 +149,44 @@ def tile(label: str, value: str, detail: str | None = None, tone: str | None = N
             html.Div(detail, className="tile-detail") if detail else None,
         ],
     )
+
+
+def _luminance(hex_colour: str) -> float:
+    rgb = [int(hex_colour.lstrip("#")[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+    lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def contrast(a: str, b: str) -> float:
+    """WCAG 2 contrast ratio of two colours."""
+    hi, lo = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def text_on(fill: str) -> str:
+    """Navy or white text, whichever reads better on `fill`."""
+    return INK if contrast(INK, fill) >= contrast("#ffffff", fill) else "#ffffff"
+
+
+def sequential_index(value: float, lo: float, hi: float) -> int:
+    """The ramp step (0 = lightest) for `value` on a lo..hi scale, in equal bins."""
+    t = 0.0 if hi <= lo else min(max((value - lo) / (hi - lo), 0.0), 1.0)
+    return min(int(t * len(SEQUENTIAL)), len(SEQUENTIAL) - 1)
+
+
+def sequential_colour(value: float, lo: float, hi: float) -> str:
+    return SEQUENTIAL[sequential_index(value, lo, hi)]
+
+
+def sequential_colorscale() -> list[list]:
+    """A stepped Plotly colour scale for z = step index with zmin=-0.5, zmax=n-0.5: index i lands
+    in the MIDDLE of band i, never on an edge, so the colour drawn is exactly SEQUENTIAL[i] and
+    the text colour chosen for it fits (a value on a band edge would be ambiguous)."""
+    n = len(SEQUENTIAL)
+    scale = []
+    for i, colour in enumerate(SEQUENTIAL):
+        scale += [[i / n, colour], [(i + 1) / n, colour]]
+    return scale
 
 
 def fmt_int(n) -> str:

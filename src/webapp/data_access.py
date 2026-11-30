@@ -315,6 +315,37 @@ def _cached_time_to_convert(version: str, f: Filters, role: str) -> pd.DataFrame
     )
 
 
+def get_days_to_payment(f: Filters, role: str) -> pd.DataFrame:
+    return _cached_days_to_payment(data_version(), f, role)
+
+
+@cache.memoize()
+def _cached_days_to_payment(version: str, f: Filters, role: str) -> pd.DataFrame:
+    """Q4 end to end: people per week of days from first lead to first payment, with the median
+    and 90th percentile (same on every row). People without a lead or a payment are not counted;
+    a payment dated before the lead (a date out of order) is excluded and counted."""
+    return _query(
+        """WITH journey AS (
+               SELECT first_payment_date - first_lead_date AS days
+               FROM mart.mart_person_journey
+               WHERE intake_code = ANY(CAST(:intakes AS text[]))
+                 AND program_code = ANY(CAST(:programs AS text[]))
+                 AND channel = ANY(CAST(:channels AS text[]))
+                 AND first_lead_date IS NOT NULL AND first_payment_date IS NOT NULL
+           ),
+           valid AS (SELECT days FROM journey WHERE days >= 0)
+           SELECT (days / 7) * 7 AS from_day, count(*) AS people,
+                  (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY days) FROM valid) AS median_days,
+                  (SELECT percentile_cont(0.9) WITHIN GROUP (ORDER BY days) FROM valid) AS p90_days,
+                  (SELECT count(*) FROM journey WHERE days < 0) AS excluded_negative
+           FROM valid
+           GROUP BY 1
+           ORDER BY 1""",
+        _scope(f),
+        role,
+    )
+
+
 # =============================================================================
 # Marketing efficiency (mart_marketing)
 # =============================================================================
@@ -393,7 +424,7 @@ def _cached_marketing_monthly(version: str, f: Filters, role: str) -> pd.DataFra
 
 
 # =============================================================================
-# Revenue (finance only: mart_revenue, mart_reconciliation)
+# Revenue (finance only: mart_revenue, mart_cash_monthly, mart_reconciliation)
 # =============================================================================
 
 
@@ -413,6 +444,25 @@ def _cached_revenue_by_intake(version: str, f: Filters, role: str) -> pd.DataFra
             FROM mart.mart_revenue WHERE {_REVENUE_FILTER}
             GROUP BY intake_code, intake_start_date
             ORDER BY intake_start_date""",
+        _scope(f),
+        role,
+    )
+
+
+def get_cash_by_month(f: Filters, role: str) -> pd.DataFrame:
+    return _cached_cash_by_month(data_version(), f, role)
+
+
+@cache.memoize()
+def _cached_cash_by_month(version: str, f: Filters, role: str) -> pd.DataFrame:
+    """Payments and refunds (negative) by the month they happened, for the selected intakes and
+    programs, KES. The net over all months equals collected revenue."""
+    return _query(
+        f"""SELECT month, sum(payments_kes) AS payments_kes, sum(refunds_kes) AS refunds_kes,
+                   sum(net_kes) AS net_kes, sum(payments) AS payments, sum(refunds) AS refunds
+            FROM mart.mart_cash_monthly WHERE {_REVENUE_FILTER}
+            GROUP BY month
+            ORDER BY month""",
         _scope(f),
         role,
     )
