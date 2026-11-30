@@ -32,8 +32,8 @@ Airflow with the weekly DAG, and serves:
 | | URL | Sign in |
 |---|---|---|
 | Dashboard | http://localhost:8050 | `viewer`, `finance` or `admin`; the password is the `DASHBOARD_*_PASSWORD` value in `.env` (`change-me` from the example) |
-| Airflow UI (the weekly DAG, runs, retries, task logs) | http://localhost:8080 | `admin`; the password is `AIRFLOW_ADMIN_PASSWORD` in `.env` |
-| PostgreSQL | localhost:5433 | `POSTGRES_*` in `.env` |
+| Airflow UI (the weekly DAG, runs, retries, task logs) | http://localhost:8080 | `admin`; the password is `AIRFLOW_ADMIN_PASSWORD` in `.env` (`change-me` from the example) |
+| PostgreSQL | localhost:5433 | `POSTGRES_USER` / `POSTGRES_PASSWORD` in `.env` (`moringa` / `change-me` from the example) |
 
 - **Run the pipeline again:** `docker compose run --rm pipeline`. It is idempotent: on the
   same files it changes nothing.
@@ -357,17 +357,21 @@ CI also found a problem the local setup could not: pandas 3 on Python 3.12 (PR #
 
 ## Use of AI tools
 
-> *Draft for the author to edit: this is a personal statement.*
+The design decisions were mainly mine: what to build and in what order, how to model and
+clean the data, how to handle the ambiguous cases, which orchestrator to use (I switched from
+Prefect to Airflow, which I know well enough to operate and explain), and how the work should be
+reviewed (one pull request at a time, with real dates). I used Claude Code (Anthropic's coding
+assistant) mainly to implement them: it wrote most of the code and tests, drafted the documents
+from my decisions, and ran the checks and pull requests.
 
-I used Claude Code (Anthropic) as a pair programmer for design discussion, code, tests and
-drafts of these documents. I directed the scope and decisions, and I checked the output in
-these ways:
-- **Gates:** every one of the 13 build stages had a gate of tests and golden figures that had
-  to pass before the next started (the [build log](docs/design/implementation_plan.md)).
-- **Independent recomputation:** key figures were recomputed separately from the raw files,
-  for example the May 2026 revenue, the 6% gap and the duplicate counts. That caught errors
-  in early profiling (seven "negative durations" that are really zero, and a wrong spend
-  total), which were then corrected.
-- **Measurement over assumption:** performance claims come from `EXPLAIN ANALYZE` and timed
-  runs; the dashboard was checked in a real browser.
-- **Reading:** I read every line and can explain it.
+I verified the results myself:
+- **Golden figures as gates.** Each stage had to match figures recomputed independently from
+  the raw files, such as the May 2026 revenue and the 6% gap, before the next started. This
+  caught two wrong figures from early profiling.
+- **Tests and CI on every push:** 404 tests, the whole stack from a fresh checkout, a full
+  Airflow run, and a backup-and-restore test.
+- **Measurement, not claims:** timings at 1M rows, and the dashboard timed in a browser. One
+  version was over 2 seconds and was fixed.
+- **Hands-on checks:** I tested the running product step by step, checked both roles in the
+  browser, and went through the data, pipeline stages and validation rules until I could
+  explain each one.
