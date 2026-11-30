@@ -1,7 +1,9 @@
 name: CI
 
 on:
+  # Pull requests are tested once (not again for the branch push); main is tested on merge.
   push:
+    branches: [main]
   pull_request:
 
 jobs:
@@ -40,8 +42,15 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      - name: Install
-        run: pip install -e ".[dev]"
+      - name: Install (exact, hash-checked versions from the lock)
+        run: |
+          pip install --require-hashes -r requirements/dev.lock
+          pip install --no-deps -e .
+
+      - name: Known vulnerabilities in the locked runtime packages
+        run: |
+          pip install "pip-audit==2.7.3"
+          pip-audit --progress-spinner off -r requirements/runtime.lock --require-hashes --disable-pip
 
       - name: Lint
         run: ruff check src tests scripts && ruff format --check src tests scripts
