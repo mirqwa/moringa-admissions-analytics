@@ -54,6 +54,7 @@ make web             # dashboard on http://localhost:8050
 
 ```bash
 make test            # ruff: make lint
+make smoke           # against the running stack (docker compose up)
 ```
 
 The suite has 371 tests: unit tests for every cleaning rule, and integration tests that run the
@@ -65,6 +66,10 @@ marts' golden figures, the dashboard's roles and speed, the Prefect retries, era
 - CI (`.github/workflows/ci.yml`) runs lint and the full suite against a Postgres service on
   every push, then builds the image and smoke-tests the whole compose stack, including a
   second, idempotent run.
+- `make smoke` (`scripts/smoke_stack.py`, also run in CI) checks the running stack from the
+  outside: the Prefect server has the weekly schedule, and over real HTTP a viewer is refused
+  revenue (403, no tab) while finance gets it. The test suite can't check these, because it
+  uses Flask's test client and no Prefect server.
 
 ## Architecture
 

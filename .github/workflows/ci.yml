@@ -82,6 +82,11 @@ jobs:
           docker compose run --rm pipeline 2>&1 | tee second-run.log
           grep '"event": "run_succeeded"' second-run.log | python3 -c "import json,sys; c=json.load(sys.stdin)['row_counts']; changed=[k for k,v in c.items() if k.startswith('dw.') and (v['inserted'] or v['updated'])]; print('changed:', changed); sys.exit(1 if changed else 0)"
 
+      - name: Schedule registered and roles enforced over HTTP
+        # Signs in as viewer and finance through the real login form against gunicorn,
+        # and asks the Prefect server for the weekly deployment (scripts/smoke_stack.py).
+        run: python3 scripts/smoke_stack.py
+
       - name: Logs on failure
         if: failure()
         run: docker compose logs --tail=100
