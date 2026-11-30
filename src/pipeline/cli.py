@@ -117,6 +117,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
                 triggered_by=args.triggered_by,
                 webhook_url=settings.slack_webhook_url,
                 delivery=DeliveryPolicy.from_settings(settings, args.delta, args.accept_smaller),
+                retention=settings.pipeline.get("retention"),
             )
         except RunInProgressError as exc:
             log.error("run_refused", error=str(exc))
@@ -153,6 +154,7 @@ def step_command(args: argparse.Namespace) -> int:
             webhook_url=settings.slack_webhook_url,
             reconnect=connect,
             delivery=DeliveryPolicy.from_settings(settings, args.delta, args.accept_smaller),
+            retention=settings.pipeline.get("retention"),
         )
 
 

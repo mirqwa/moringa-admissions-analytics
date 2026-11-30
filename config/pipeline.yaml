@@ -38,3 +38,12 @@ retries:
   load:      {retries: 2, delay_seconds: 120}   # not on a failed data-quality check
   publish:   {retries: 2, delay_seconds: 120}
   notify:    {retries: 3, delay_seconds: 30}
+# Retention (pipeline/retention.py), applied after each successful publish. null = keep everything.
+# raw_superseded_days: a raw file version is removed (whole) once none of its rows has been current
+#   for this long; the newest full export of each source is always kept.
+# rejects_days: rejects of older runs (every run writes its rejects again); the latest run's stay.
+# Older states remain in the backups (BACKUP_KEEP daily dumps).
+# The windows are those of the governance policy (docs/governance.md: 24 and 12 months).
+retention:
+  raw_superseded_days: 730
+  rejects_days: 365

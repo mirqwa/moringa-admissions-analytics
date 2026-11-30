@@ -33,6 +33,7 @@ from pipeline.load import load_warehouse
 from pipeline.logging_utils import bind_run, get_logger
 from pipeline.publish import refresh_marts
 from pipeline.quality import CheckResult, DataQualityError, raise_on_critical, record_results, run_checks
+from pipeline.retention import apply_retention
 from pipeline.runs import (
     RunInProgressError,
     StepRecord,
@@ -121,6 +122,7 @@ class PipelineRun:
         reconnect: Callable[[], psycopg.Connection] | None = None,
         delivery: DeliveryPolicy = DEFAULT_POLICY,
         resume_run_id: uuid.UUID | None = None,
+        retention: Mapping[str, Any] | None = None,
     ):
         self.conn = conn
         self.as_of, self.source_dir, self.sources, self.hmac_key = as_of, source_dir, sources, hmac_key
@@ -128,6 +130,7 @@ class PipelineRun:
         self._reconnect = reconnect
         self.delivery = delivery
         self._resume_run_id = resume_run_id  # continue this run (one step per process)
+        self.retention = retention  # config/pipeline.yaml `retention`; None = keep everything
         self.outcome: RunOutcome | None = None
         self.step = "start"
 
@@ -219,6 +222,24 @@ class PipelineRun:
     def publish(self) -> None:
         conn = self._ready("publish")
         self.outcome.row_counts["marts"] = refresh_marts(conn, self.run_id)
+        self.housekeeping()
+
+    def housekeeping(self) -> None:
+        """Retention, after a successful publish. A failure here is logged and recorded, never
+        fails the run: the new numbers are already published, and nothing is lost by waiting."""
+        if not self.retention:
+            return
+        started = utcnow()
+        try:
+            details, status = apply_retention(self.conn, dict(self.retention)).as_details(), "succeeded"
+        except Exception as exc:  # noqa: BLE001 (deliberately broad: see the docstring)
+            details, status = {"error": f"{type(exc).__name__}: {exc}"}, "failed"
+            log.warning("housekeeping_failed", error=details["error"])
+        self.outcome.row_counts["housekeeping"] = details
+        try:
+            record_step(self.conn, self.run_id, StepRecord("housekeeping", status, started, details=details))
+        except psycopg.Error as exc:  # e.g. the connection dropped: still not a reason to fail the run
+            log.warning("housekeeping_not_recorded", error=str(exc))
 
     def run_steps(self) -> None:
         """All requested steps, in order (the CLI path)."""
@@ -434,4 +455,6 @@ def _row_counts_from_log(conn: psycopg.Connection, run_id: uuid.UUID) -> dict[st
             counts["marts"] = details
         elif step == "checks":
             counts["checks"] = details
+        elif step == "housekeeping":
+            counts["housekeeping"] = details
     return counts
