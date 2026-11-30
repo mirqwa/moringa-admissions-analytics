@@ -14,6 +14,7 @@ from flask_login import current_user
 from webapp import data_access as da
 from webapp.auth import user_role
 from webapp.views.components import (
+    INK_SECONDARY,
     PRIMARY,
     SECONDARY,
     SURFACE,
@@ -69,6 +70,19 @@ def revenue_figure(df) -> go.Figure:
             marker_line={"color": SURFACE, "width": 2},  # the 2px surface gap between stacked segments
             hovertemplate="Intake %{x}<br>" + name + ": KES %{y:,.0f}<extra></extra>",
         )
+    # "% collected" above each bar: collected ÷ expected (the newest intakes are mid-instalments).
+    collected, expected = to_float(df["collected_kes"]), to_float(df["expected_kes"])
+    outstanding = to_float(df["outstanding_kes"])
+    for intake, c, e, o in zip(df["intake_code"], collected, expected, outstanding, strict=True):
+        if e > 0:
+            fig.add_annotation(
+                x=intake,
+                y=c + o,
+                text=f"{100 * c / e:.0f}% collected",
+                showarrow=False,
+                yshift=12,
+                font={"size": 12, "color": INK_SECONDARY},
+            )
     base_layout(fig, height=360, x_title="Intake", y_title="KES")
     fig.update_layout(barmode="stack", bargap=0.7, legend={"traceorder": "normal"})
     fig.update_xaxes(type="category", showgrid=False)
@@ -90,6 +104,15 @@ def register(app: Dash) -> None:
         unattributed = payments["unattributed_kes"].iloc[0] if len(payments) else 0
         if df.empty:
             return [empty_state()], empty_state()
+        channel_note = []
+        if da.Filters.from_store(filters).channels:
+            channel_note = [
+                html.P(
+                    "The channel filter does not apply here: fees and payments are not attributed to"
+                    " marketing channels. Figures are for all channels.",
+                    className="scope-note",
+                )
+            ]
         tiles = [
             tile("Collected", fmt_kes(df["collected_kes"].sum()), "Payments minus refunds"),
             tile("Outstanding", fmt_kes(df["outstanding_kes"].sum()), "Enrolled students, still to pay"),
@@ -97,6 +120,7 @@ def register(app: Dash) -> None:
             tile("Unattributed", fmt_kes(unattributed), "Payments matching no student (all intakes)"),
         ]
         chart = [
+            *channel_note,
             graph(revenue_figure(df)),
             table_view(
                 df,

@@ -19,7 +19,7 @@ body { margin: 0; background: var(--page); }
 .badge-running .dot { color: var(--warning); }
 .banner { flex-basis: 100%; padding: 8px 12px; border-radius: 6px; background: #fff7e0; color: var(--ink); }
 .banner-failed { background: #fdecec; border-left: 4px solid var(--critical); }
-.filters { display: grid; grid-template-columns: 1.2fr 1.2fr 1.4fr auto; gap: 16px; align-items: end;
+.filters { display: grid; grid-template-columns: 1fr 1fr 1fr 1.3fr auto; gap: 16px; align-items: end;
            background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; }
 .filters label { display: block; font-size: 13px; color: var(--ink-2); margin-bottom: 4px; }
 .filters .hint { font-size: 12px; color: var(--ink-2); margin-top: 4px; }

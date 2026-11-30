@@ -91,6 +91,26 @@ def filter_row() -> html.Div:
             ),
             html.Div(
                 [
+                    html.Label("Channel", htmlFor="filter-channels"),
+                    dcc.Dropdown(
+                        id="filter-channels",
+                        options=[
+                            {
+                                "label": "Unknown (no lead record)"
+                                if channel == "Unknown"
+                                else f"{channel} ({kind})",
+                                "value": channel,
+                            }
+                            for channel, kind in options.channels
+                        ],
+                        multi=True,
+                        placeholder="All channels",
+                    ),
+                    html.Div("Of first contact; not used for fees", className="hint"),
+                ]
+            ),
+            html.Div(
+                [
                     html.Label("Date range", htmlFor="filter-dates"),
                     dcc.DatePickerRange(
                         id="filter-dates",
@@ -168,20 +188,28 @@ def init_dashboard(server: Flask) -> Dash:
         Input("filter-programs", "value"),
         Input("filter-dates", "start_date"),
         Input("filter-dates", "end_date"),
+        Input("filter-channels", "value"),
     )
-    def _store_filters(intakes, programs, start, end):
-        return {"intakes": intakes or [], "programs": programs or [], "start": start, "end": end}
+    def _store_filters(intakes, programs, start, end, channels):
+        return {
+            "intakes": intakes or [],
+            "programs": programs or [],
+            "start": start,
+            "end": end,
+            "channels": channels or [],
+        }
 
     @app.callback(
         Output("filter-intakes", "value"),
         Output("filter-programs", "value"),
         Output("filter-dates", "start_date"),
         Output("filter-dates", "end_date"),
+        Output("filter-channels", "value"),
         Input("filter-reset", "n_clicks"),
         prevent_initial_call=True,
     )
     def _reset(_n):
-        return None, None, None, None
+        return None, None, None, None, None
 
     @app.callback(
         Output("header-status", "children"), Input("status-poll", "n_intervals"), prevent_initial_call=True

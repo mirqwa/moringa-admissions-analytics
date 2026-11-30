@@ -18,7 +18,7 @@ chart, and is named after it.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import pandas as pd
@@ -29,6 +29,13 @@ cache = Cache()
 _engine: Engine | None = None
 
 DB_ROLES = {"viewer": "bi_viewer", "finance": "bi_finance", "admin": "bi_finance"}
+
+# How long recent data keeps changing. 90% of enrolled students pay within 58 days of their
+# first contact (measured on the data, Nov 2026), so:
+# - a first-contact month counts for cost per enrolled student once 60 days have passed since
+#   it ended (before that, its students are still enrolling and the cost looks too high);
+# - an intake is "still filling" until 60 days after it starts (its conversion rates still move).
+MATURITY_DAYS = 60
 PAID_CHANNELS = ("Facebook", "Google", "Instagram", "LinkedIn", "TikTok")
 
 
@@ -64,12 +71,15 @@ class Filters:
 
     The date range applies to intake START dates on the funnel and revenue views,
     and to calendar months on the marketing view (spend has no intake).
+    Channel (first-touch) applies to the funnel and marketing views; revenue is not
+    attributed to channels.
     """
 
     intakes: tuple[str, ...] = ()
     programs: tuple[str, ...] = ()
     start: date | None = None
     end: date | None = None
+    channels: tuple[str, ...] = ()
 
     @classmethod
     def from_store(cls, data: dict | None) -> Filters:
@@ -77,6 +87,7 @@ class Filters:
         return cls(
             intakes=tuple(sorted(data.get("intakes") or ())),
             programs=tuple(sorted(data.get("programs") or ())),
+            channels=tuple(sorted(data.get("channels") or ())),
             start=date.fromisoformat(data["start"]) if data.get("start") else None,
             end=date.fromisoformat(data["end"]) if data.get("end") else None,
         )
@@ -86,6 +97,7 @@ class Filters:
 class Options:
     intakes: list[tuple[str, date]] = field(default_factory=list)  # (code, start date), by date
     programs: list[tuple[str, str]] = field(default_factory=list)  # (code, current name)
+    channels: list[tuple[str, str]] = field(default_factory=list)  # (channel, channel type)
     first_month: date | None = None
     last_month: date | None = None
 
@@ -99,9 +111,14 @@ def _cached_options(version: str) -> Options:
     intakes = _query("SELECT DISTINCT intake_code, intake_start_date FROM mart.mart_funnel ORDER BY 2")
     programs = _query("SELECT DISTINCT program_code, program_name FROM mart.mart_funnel ORDER BY 1")
     months = _query("SELECT min(month) AS first, max(month) AS last FROM mart.mart_marketing")
+    channels = _query(
+        """SELECT channel, channel_type FROM (SELECT DISTINCT channel, channel_type FROM mart.mart_funnel) c
+           ORDER BY CASE channel_type WHEN 'paid' THEN 1 WHEN 'unpaid' THEN 2 ELSE 3 END, channel"""
+    )
     return Options(
         intakes=[(r.intake_code, r.intake_start_date) for r in intakes.itertuples()],
         programs=[(r.program_code, r.program_name) for r in programs.itertuples()],
+        channels=[(r.channel, r.channel_type) for r in channels.itertuples()],
         first_month=months["first"].iloc[0],
         last_month=months["last"].iloc[0],
     )
@@ -122,7 +139,21 @@ def _scope(f: Filters) -> dict[str, list[str]]:
         and (f.end is None or start <= f.end)
     ]
     programs = [code for code, _ in options.programs if not f.programs or code in f.programs]
-    return {"intakes": intakes, "programs": programs}
+    channels = [c for c, _ in options.channels if not f.channels or c in f.channels]
+    return {"intakes": intakes, "programs": programs, "channels": channels}
+
+
+def data_as_of() -> date | None:
+    """The as-of date of the data on screen (latest successful run)."""
+    return _cached_as_of(data_version())
+
+
+@cache.memoize()
+def _cached_as_of(version: str) -> date | None:
+    df = _query(
+        "SELECT as_of_date FROM ops.pipeline_run WHERE status = 'succeeded' ORDER BY started_at DESC LIMIT 1"
+    )
+    return df["as_of_date"].iloc[0] if len(df) else None
 
 
 # =============================================================================
@@ -156,9 +187,11 @@ def get_run_status() -> dict[str, Any]:
 # Admissions funnel (mart_funnel, mart_person_journey)
 # =============================================================================
 
-_FUNNEL_FILTER = (
+# Revenue (mart_revenue) has no channel; the funnel marts do.
+_REVENUE_FILTER = (
     "intake_code = ANY(CAST(:intakes AS text[])) AND program_code = ANY(CAST(:programs AS text[]))"
 )
+_FUNNEL_FILTER = _REVENUE_FILTER + " AND channel = ANY(CAST(:channels AS text[]))"
 
 
 def get_funnel_totals(f: Filters, role: str) -> dict[str, int]:
@@ -183,11 +216,15 @@ def get_funnel_by_channel(f: Filters, role: str) -> pd.DataFrame:
 
 @cache.memoize()
 def _cached_funnel_by_channel(version: str, f: Filters, role: str) -> pd.DataFrame:
-    """One row per first-touch channel with its stage counts and lead-to-paid rate."""
+    """Q1 by first-touch channel: stage counts, the rate of each step, and lead to paid overall."""
     return _query(
         f"""SELECT channel, channel_type,
                    sum(leads) AS leads, sum(applications) AS applications,
                    sum(admitted) AS admitted, sum(paid) AS paid,
+                   round(100.0 * sum(applications) / nullif(sum(leads), 0), 1) AS lead_to_application_pct,
+                   round(100.0 * sum(admitted) / nullif(sum(applications), 0), 1)
+                       AS application_to_admitted_pct,
+                   round(100.0 * sum(paid) / nullif(sum(admitted), 0), 1) AS admitted_to_paid_pct,
                    round(100.0 * sum(paid) / nullif(sum(leads), 0), 1) AS lead_to_paid_pct
             FROM mart.mart_funnel WHERE {_FUNNEL_FILTER}
             GROUP BY channel, channel_type
@@ -221,6 +258,31 @@ def _cached_funnel_table(version: str, f: Filters, role: str) -> pd.DataFrame:
     )
 
 
+def get_conversion_by_intake(f: Filters, role: str) -> pd.DataFrame:
+    return _cached_conversion_by_intake(data_version(), f, role)
+
+
+@cache.memoize()
+def _cached_conversion_by_intake(version: str, f: Filters, role: str) -> pd.DataFrame:
+    """The three step rates per intake, in date order. `still_filling`: the intake started less than
+    MATURITY_DAYS before the data's as-of date (or has not started), so its rates are still moving."""
+    return _query(
+        f"""SELECT intake_code, intake_start_date,
+                   sum(leads) AS leads, sum(applications) AS applications,
+                   sum(admitted) AS admitted, sum(paid) AS paid,
+                   round(100.0 * sum(applications) / nullif(sum(leads), 0), 1) AS lead_to_application_pct,
+                   round(100.0 * sum(admitted) / nullif(sum(applications), 0), 1)
+                       AS application_to_admitted_pct,
+                   round(100.0 * sum(paid) / nullif(sum(admitted), 0), 1) AS admitted_to_paid_pct,
+                   intake_start_date + :maturity > CAST(:as_of AS date) AS still_filling
+            FROM mart.mart_funnel WHERE {_FUNNEL_FILTER} AND intake_code IS NOT NULL
+            GROUP BY intake_code, intake_start_date
+            ORDER BY intake_start_date""",
+        {**_scope(f), "as_of": data_as_of(), "maturity": MATURITY_DAYS},
+        role,
+    )
+
+
 def get_time_to_convert(f: Filters, role: str) -> pd.DataFrame:
     return _cached_time_to_convert(data_version(), f, role)
 
@@ -245,6 +307,7 @@ def _cached_time_to_convert(version: str, f: Filters, role: str) -> pd.DataFrame
             JOIN (SELECT DISTINCT program_code, program_name FROM mart.mart_funnel) p USING (program_code)
             WHERE j.intake_code = ANY(CAST(:intakes AS text[]))
               AND j.program_code = ANY(CAST(:programs AS text[]))
+              AND j.channel = ANY(CAST(:channels AS text[]))
             GROUP BY j.program_code
             ORDER BY program_name""",
         _scope(f),
@@ -257,9 +320,23 @@ def _cached_time_to_convert(version: str, f: Filters, role: str) -> pd.DataFrame
 # =============================================================================
 
 
-def _months(f: Filters) -> dict[str, date]:
+def _months(f: Filters) -> dict[str, Any]:
     options = get_filter_options()
-    return {"first": f.start or options.first_month, "last": f.end or options.last_month}
+    return {
+        "first": f.start or options.first_month,
+        "last": f.end or options.last_month,
+        "channels": _scope(f)["channels"],
+    }
+
+
+def enrolment_matured_through(as_of: date | None) -> date | None:
+    """The last first-contact month that counts for cost per enrolled student: it ended at least
+    MATURITY_DAYS before the as-of date (later months' students are still enrolling)."""
+    if as_of is None:
+        return None
+    cutoff = as_of - timedelta(days=MATURITY_DAYS)  # a counted month must have ended by this day
+    month_after = (cutoff + timedelta(days=1)).replace(day=1)  # first month NOT fully ended by then
+    return (month_after - timedelta(days=1)).replace(day=1)
 
 
 def get_marketing_by_channel(f: Filters, role: str) -> pd.DataFrame:
@@ -271,18 +348,26 @@ def _cached_marketing_by_channel(version: str, f: Filters, role: str) -> pd.Data
     """CPL and cost per enrolled per channel over the selected months.
 
     Unpaid channels have NULL spend and NULL cost ("no spend"), never 0.
+    Cost per enrolled uses matured months only (see MATURITY_DAYS): spend and enrolled
+    students of first-contact months up to `matured_through`.
     """
+    params = {**_months(f), "matured_through": enrolment_matured_through(data_as_of())}
     return _query(
         """SELECT channel, channel_type,
                   sum(spend_kes) AS spend_kes, sum(new_leads) AS new_leads, sum(enrolled) AS enrolled,
                   round(sum(spend_kes) / nullif(sum(new_leads), 0), 2) AS cost_per_lead_kes,
-                  round(sum(spend_kes) / nullif(sum(enrolled), 0), 2)  AS cost_per_enrolled_kes,
+                  sum(spend_kes) FILTER (WHERE month <= CAST(:matured_through AS date)) AS matured_spend_kes,
+                  sum(enrolled) FILTER (WHERE month <= CAST(:matured_through AS date)) AS matured_enrolled,
+                  round(sum(spend_kes) FILTER (WHERE month <= CAST(:matured_through AS date))
+                        / nullif(sum(enrolled) FILTER (WHERE month <= CAST(:matured_through AS date)), 0), 2)
+                      AS cost_per_enrolled_kes,
                   count(*) FILTER (WHERE campaigns_missing_spend > 0)  AS incomplete_months
            FROM mart.mart_marketing
            WHERE month BETWEEN date_trunc('month', CAST(:first AS date)) AND CAST(:last AS date)
+             AND channel = ANY(CAST(:channels AS text[]))
            GROUP BY channel, channel_type
            ORDER BY channel_type, cost_per_lead_kes NULLS LAST, channel""",
-        _months(f),
+        params,
         role,
     )
 
@@ -300,6 +385,7 @@ def _cached_marketing_monthly(version: str, f: Filters, role: str) -> pd.DataFra
            FROM mart.mart_marketing
            WHERE channel_type = 'paid'
              AND month BETWEEN date_trunc('month', CAST(:first AS date)) AND CAST(:last AS date)
+             AND channel = ANY(CAST(:channels AS text[]))
            ORDER BY channel, month""",
         _months(f),
         role,
@@ -324,7 +410,7 @@ def _cached_revenue_by_intake(version: str, f: Filters, role: str) -> pd.DataFra
                    sum(payments_kes) AS payments_kes, sum(refunds_kes) AS refunds_kes,
                    sum(collected_kes) AS collected_kes, sum(expected_kes) AS expected_kes,
                    sum(outstanding_kes) AS outstanding_kes
-            FROM mart.mart_revenue WHERE {_FUNNEL_FILTER}
+            FROM mart.mart_revenue WHERE {_REVENUE_FILTER}
             GROUP BY intake_code, intake_start_date
             ORDER BY intake_start_date""",
         _scope(f),
