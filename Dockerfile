@@ -11,9 +11,12 @@ ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN python -m venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH
 WORKDIR /build
+# Exact, hash-checked versions from the lock (make lock); then the package itself, no deps.
+COPY requirements/runtime.lock ./requirements/
+RUN pip install --require-hashes -r requirements/runtime.lock
 COPY pyproject.toml ./
 COPY src ./src
-RUN pip install .
+RUN pip install --no-deps .
 
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \

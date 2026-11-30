@@ -1,7 +1,11 @@
-.PHONY: install lint test test-unit smoke db migrate up down pipeline web perf-db perf-data perf-bench perf-down
+.PHONY: install lock lint test test-unit smoke db migrate up down pipeline web perf-db perf-data perf-bench perf-down
 
 install:
 	pip install -e ".[dev]"
+
+# Regenerate requirements/*.lock (hash-checked, Python 3.12) after changing pyproject.toml
+lock:
+	sh scripts/lock_deps.sh
 
 lint:
 	ruff check src tests scripts
