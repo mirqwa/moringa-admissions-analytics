@@ -105,6 +105,11 @@ jobs:
              WHERE a.usename = '$WEB_DB_USER' AND NOT r.rolsuper" | tee web-connections.txt
           test "$(cat web-connections.txt)" -gt 0
 
+      - name: Backups restore, and a restore keeps erased people erased
+        # scripts/backup/selftest.sh: back up, erase someone in a scratch copy, restore the older
+        # backup into another scratch database, check the data and that the person stays erased.
+        run: docker compose exec -T backup sh /scripts/selftest.sh
+
       - name: Logs on failure
         if: failure()
         run: docker compose logs --tail=100
