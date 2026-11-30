@@ -92,13 +92,18 @@ ALL_CALLBACKS = [
     [("funnel-trend-chart", "children")],
     [("funnel-time-chart", "children")],
     [("funnel-table", "children")],
+    [("funnel-program-chart", "children")],
+    [("funnel-steps-chart", "children")],
+    [("funnel-days-chart", "children")],
     [
         ("marketing-cpl-chart", "children"),
         ("marketing-cpe-chart", "children"),
         ("marketing-unpaid", "children"),
+        ("marketing-share-chart", "children"),
     ],
     [("marketing-trend-chart", "children")],
     REVENUE,
+    [("revenue-cash-chart", "children")],
     [("revenue-reconciliation", "children")],
 ]
 
@@ -148,6 +153,25 @@ def test_filters_narrow_the_data(ctx):
     assert set(da.get_funnel_table(spring, "viewer")["intake_code"]) == {"2026-03", "2026-05"}
 
 
+def test_cash_by_month_adds_up_to_collected_revenue(ctx):
+    cash = da.get_cash_by_month(da.Filters(), "finance")
+    assert cash["net_kes"].sum() == Decimal("503103698.44")  # the collected golden figure, exactly
+    assert (cash["payments_kes"] + cash["refunds_kes"] == cash["net_kes"]).all()
+    assert (cash["refunds_kes"] <= 0).all() and (cash["payments_kes"] > 0).all()
+    may = da.get_cash_by_month(da.Filters(intakes=("2026-05",)), "finance")
+    assert may["net_kes"].sum() == Decimal("107154654.87")  # the intake filter applies
+
+
+def test_days_to_payment_counts_everyone_with_a_lead_and_a_payment(ctx):
+    days = da.get_days_to_payment(da.Filters(), "viewer")
+    assert days["people"].sum() == 2926 and int(days["excluded_negative"].iloc[0]) == 0
+    assert (days["from_day"] % 7 == 0).all() and days["from_day"].is_monotonic_increasing
+    assert days["median_days"].nunique() == 1 and float(days["median_days"].iloc[0]) == 37
+    assert float(days["p90_days"].iloc[0]) == 58  # 9 in 10 within 58 days: the MATURITY_DAYS basis
+    narrowed = da.get_days_to_payment(da.Filters(channels=("TikTok",)), "viewer")
+    assert 0 < narrowed["people"].sum() < days["people"].sum()
+
+
 def test_the_database_refuses_revenue_to_a_viewer_role(ctx):
     """Defence in depth: even if the app's checks were bypassed, bi_viewer cannot read the money marts."""
     # pandas 2 lets SQLAlchemy's error through; pandas 3 wraps it in its own DatabaseError.
@@ -155,6 +179,8 @@ def test_the_database_refuses_revenue_to_a_viewer_role(ctx):
     refused = (sqlalchemy.exc.ProgrammingError, pandas.errors.DatabaseError)
     with pytest.raises(refused, match="permission denied"):
         da.get_revenue_by_intake(da.Filters(intakes=("2026-01",)), "viewer")
+    with pytest.raises(refused, match="permission denied"):
+        da.get_cash_by_month(da.Filters(intakes=("2026-01",)), "viewer")
 
 
 # =============================================================================
@@ -215,6 +241,7 @@ def test_viewer_gets_403_on_revenue_callbacks_and_no_revenue_tab(app):
     viewer = signed_in(app, "viewer")
     assert call(viewer, REVENUE).status_code == 403
     assert call(viewer, [("revenue-reconciliation", "children")]).status_code == 403
+    assert call(viewer, [("revenue-cash-chart", "children")]).status_code == 403
     assert call(viewer, FUNNEL_TILES).status_code == 200
     layout = viewer.get("/dashboard/_dash-layout").get_data(as_text=True)
     assert "revenue-chart" not in layout and "Revenue" not in layout
@@ -372,6 +399,7 @@ def test_new_views_on_screen(app):
             ("marketing-cpl-chart", "children"),
             ("marketing-cpe-chart", "children"),
             ("marketing-unpaid", "children"),
+            ("marketing-share-chart", "children"),
         ],
     ).get_data(as_text=True)
     assert "up to Aug 2026" in cpe
@@ -379,6 +407,29 @@ def test_new_views_on_screen(app):
     assert "50% collected" in revenue and "99% collected" in revenue  # 2026-11; 2026-03 (old fee)
     assert "channel filter does not apply here" in revenue
     assert "channel filter does not apply" not in call(finance, REVENUE).get_data(as_text=True)
+
+
+def test_deeper_views_on_screen(app):
+    finance = signed_in(app, "finance")
+    steps = call(finance, [("funnel-steps-chart", "children")]).get_data(as_text=True)
+    assert "Channels differ most at Lead → application: 10% to 53%" in steps
+    programs = call(finance, [("funnel-program-chart", "children")]).get_data(as_text=True)
+    assert "Cybersecurity" in programs and "17.5%" in programs
+    days = call(finance, [("funnel-days-chart", "children")]).get_data(as_text=True)
+    assert "within 37 days" in days and "9 in 10 within 58" in days
+    marketing = call(
+        finance,
+        [
+            ("marketing-cpl-chart", "children"),
+            ("marketing-cpe-chart", "children"),
+            ("marketing-unpaid", "children"),
+            ("marketing-share-chart", "children"),
+        ],
+    ).get_json()["response"]["marketing-share-chart"]["children"]
+    figure = marketing[0]["props"]["figure"]
+    assert [t["name"] for t in figure["data"]] == ["Share of enrolled", "Share of spend"]  # spend on top
+    cash = call(finance, [("revenue-cash-chart", "children")]).get_data(as_text=True)
+    assert "refunds KES 22.6M" in cash
 
 
 def test_filters_store_round_trip_includes_channels():
