@@ -14,7 +14,7 @@ import psycopg
 import pytest
 from psycopg.conninfo import make_conninfo
 
-from pipeline.migrate import MigrationError, ensure_login_roles, migrate
+from pipeline.migrate import MigrationError, ensure_airflow_database, ensure_login_roles, migrate
 from pipeline.orchestrate import execute_run
 from tests.conftest import AS_OF, DATA_DIR, HMAC_KEY, SOURCES, temporary_database
 from tests.integration.test_webapp import REVENUE, USER_ENV, call, signed_in
@@ -157,3 +157,29 @@ def test_objects_added_by_later_migrations_are_handed_over(db):
 def test_production_refuses_placeholder_passwords(db):
     with pytest.raises(MigrationError, match="placeholder password"):
         ensure_login_roles(db, web=(WEB[0], "change-me"), pipeline=ETL, production=True)
+
+
+def test_airflow_gets_its_own_database_and_cannot_read_the_warehouse(db):
+    """Airflow's login owns only its metadata database; the warehouse stays closed to it."""
+    login, database = ("airflow_test", "airflow-test-pw"), "airflow_meta_test"
+    try:
+        assert ensure_airflow_database(db, *login, database=database)
+        assert ensure_airflow_database(db, *login, database=database)  # idempotent
+        with psycopg.connect(make_conninfo(db, dbname=database, user=login[0], password=login[1])) as conn:
+            conn.execute("CREATE TABLE airflow_can_write_here (x int)")
+            assert not one(
+                conn,
+                "SELECT rolsuper OR rolcreatedb OR rolcreaterole FROM pg_roles WHERE rolname = %s",
+                login[0],
+            )
+        with psycopg.connect(as_login(db, login)) as conn:
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                conn.execute("SELECT count(*) FROM dw.fact_lead")
+    finally:
+        with psycopg.connect(db, autocommit=True) as conn:
+            conn.execute(f"DROP DATABASE IF EXISTS {database} WITH (FORCE)")
+            conn.execute(f"DROP ROLE IF EXISTS {login[0]}")
+
+
+def test_airflow_database_is_skipped_without_a_password(db):
+    assert ensure_airflow_database(db, "airflow_test", None) is False
