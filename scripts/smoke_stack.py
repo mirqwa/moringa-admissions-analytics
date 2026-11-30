@@ -1,19 +1,20 @@
 """Smoke-test the running stack from the outside, as a user and an operator would.
 
     python scripts/smoke_stack.py                  # against docker compose up on this machine
-    python scripts/smoke_stack.py --web http://localhost:8046 --prefect http://localhost:4246/api
+    python scripts/smoke_stack.py --web http://localhost:8046 --airflow http://localhost:8046
 
 Standard library only, so it runs on a bare CI machine. It checks what the unit and
-integration tests cannot, because they use Flask's test client and no Prefect server:
+integration tests cannot, because they use Flask's test client and no Airflow:
 
-1. The schedule is really registered: the Prefect server knows the `weekly` deployment,
-   with the cron and time zone from config/pipeline.yaml (the scheduler container serves it).
+1. The schedule is really registered: Airflow's API knows the `moringa_weekly` DAG, unpaused,
+   with the cron from config/pipeline.yaml (the DAG processor reads it from airflow/dags/).
 2. Roles over real HTTP, against gunicorn as deployed: each user signs in through the login
    form (with its CSRF token), loads the dashboard and asks for the revenue view.
    viewer: no Revenue tab, 403 on revenue. finance: the tab, and KES 503.1M collected.
    Both see 18,400 leads on the funnel.
 
-Passwords come from the environment or the .env file (DASHBOARD_<ROLE>_PASSWORD).
+Passwords come from the environment or the .env file (DASHBOARD_<ROLE>_PASSWORD,
+AIRFLOW_ADMIN_PASSWORD).
 Exit code 0 when every check passes, 1 otherwise.
 """
 
@@ -56,31 +57,40 @@ def expected_schedule() -> tuple[str, str]:
     return cron, timezone
 
 
-# ----------------------------------------------------------------------------- Prefect
+# ----------------------------------------------------------------------------- Airflow
 
 
-def check_schedule(api: str, timeout: float) -> list[str]:
-    """The scheduler container registers the deployment shortly after start: retry until then."""
+def airflow_token(api: str, password: str | None) -> str:
+    """Airflow 3's REST API takes a bearer token, issued for the admin's user name and password."""
+    request = urllib.request.Request(
+        f"{api}/auth/token",
+        data=json.dumps({"username": "admin", "password": password or ""}).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=10) as response:
+        return json.load(response)["access_token"]
+
+
+def check_schedule(api: str, password: str | None, timeout: float) -> list[str]:
+    """The DAG processor registers the DAG shortly after start: retry until then."""
     cron, timezone = expected_schedule()
     deadline, last = time.monotonic() + timeout, "no answer"
     while time.monotonic() < deadline:
         try:
             request = urllib.request.Request(
-                f"{api}/deployments/filter",
-                data=json.dumps({"deployments": {"name": {"any_": ["weekly"]}}}).encode(),
-                headers={"Content-Type": "application/json"},
+                f"{api}/api/v2/dags/moringa_weekly",
+                headers={"Authorization": f"Bearer {airflow_token(api, password)}"},
             )
             with urllib.request.urlopen(request, timeout=10) as response:
-                deployments = json.load(response)
-            schedules = [s.get("schedule", {}) for d in deployments for s in d.get("schedules", [])]
-            found = [(s.get("cron"), s.get("timezone")) for s in schedules]
-            if (cron, timezone) in found:
-                return [f"ok    Prefect: deployment 'weekly' scheduled '{cron}' ({timezone})"]
-            last = f"deployments found: {len(deployments)}, schedules: {found}"
-        except (urllib.error.URLError, OSError, ValueError) as exc:
+                dag = json.load(response)
+            summary = dag.get("timetable_summary") or ""
+            if cron in summary and not dag.get("is_paused"):
+                return [f"ok    Airflow: DAG 'moringa_weekly' active, scheduled '{cron}' ({timezone})"]
+            last = f"paused={dag.get('is_paused')}, timetable={summary!r}"
+        except (urllib.error.URLError, OSError, ValueError, KeyError) as exc:
             last = str(exc)
         time.sleep(3)
-    return [f"FAIL  Prefect: no 'weekly' deployment with '{cron}' ({timezone}) after {timeout:.0f}s: {last}"]
+    return [f"FAIL  Airflow: no active 'moringa_weekly' DAG scheduled '{cron}' after {timeout:.0f}s: {last}"]
 
 
 # ----------------------------------------------------------------------------- dashboard
@@ -166,12 +176,12 @@ def check_role(base: str, user: str, password: str | None) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--web", default=f"http://localhost:{os.environ.get('WEB_PORT', '8050')}")
-    parser.add_argument("--prefect", default=f"http://localhost:{os.environ.get('PREFECT_PORT', '4200')}/api")
+    parser.add_argument("--airflow", default=f"http://localhost:{os.environ.get('AIRFLOW_PORT', '8080')}")
     parser.add_argument("--env-file", type=Path, default=ROOT / ".env")
     parser.add_argument("--timeout", type=float, default=120, help="seconds to wait for the schedule")
     args = parser.parse_args(argv)
 
-    lines = check_schedule(args.prefect, args.timeout)
+    lines = check_schedule(args.airflow, env_value("AIRFLOW_ADMIN_PASSWORD", args.env_file), args.timeout)
     for user in ("viewer", "finance"):
         lines += check_role(args.web, user, env_value(f"DASHBOARD_{user.upper()}_PASSWORD", args.env_file))
     print("\n".join(lines))

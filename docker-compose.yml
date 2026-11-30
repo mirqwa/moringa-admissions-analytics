@@ -8,11 +8,12 @@
 # authentication, and the database should not be reachable from the network.
 #
 #   migrate    applies sql/ddl/*.sql, then exits
-#   pipeline   one run of the weekly flow now (extract -> ... -> publish), then exits;
+#   pipeline   one run now (extract -> ... -> publish), then exits;
 #              `docker compose run --rm pipeline` runs it again (idempotent)
-#   prefect-server  Prefect's API, scheduler and UI on http://localhost:${PREFECT_PORT:-4200}
-#              (a flow's temporary in-process server can run flows but cannot schedule them)
-#   scheduler  serves the weekly deployment (Monday 05:00 Africa/Nairobi) and runs it
+#   airflow-*  Airflow 3: the weekly DAG `moringa_weekly` (Monday 05:00 Africa/Nairobi).
+#              UI on http://localhost:${AIRFLOW_PORT:-8080} (user admin, AIRFLOW_ADMIN_PASSWORD).
+#              airflow-init prepares Airflow's own database, then exits; the scheduler runs the
+#              tasks (LocalExecutor), the DAG processor reads airflow/dags/.
 #   web        the dashboard on http://localhost:${WEB_PORT:-8050} (gunicorn)
 #   backup     a pg_dump at start and then daily into the backups volume, keeping 14, with the
 #              erasure register; restore with `make restore FILE=...` (scripts/backup/)
@@ -40,6 +41,30 @@ x-pipeline-db: &pipeline-db
   <<: *app-env
   POSTGRES_USER: ${PIPELINE_DB_USER:-bi_etl}
   POSTGRES_PASSWORD: ${PIPELINE_DB_PASSWORD:?set PIPELINE_DB_PASSWORD in .env (see .env.example)}
+
+# Airflow: one image (airflow/Dockerfile), four services. Its metadata lives in its own database
+# (`airflow`, created by migrate with its own login, which cannot read the warehouse); the tasks
+# connect to the warehouse as the pipeline login (bi_etl), like the pipeline service.
+x-airflow: &airflow
+  build:
+    context: .
+    dockerfile: airflow/Dockerfile
+  image: moringa-airflow:latest
+  env_file: .env
+  environment: &airflow-env
+    <<: *pipeline-db
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${AIRFLOW_DB_USER:-airflow}:${AIRFLOW_DB_PASSWORD:?set AIRFLOW_DB_PASSWORD in .env (see .env.example)}@db:5432/airflow
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_SECRET_KEY:?set AIRFLOW_SECRET_KEY in .env (see .env.example)}
+    AIRFLOW__API__SECRET_KEY: ${AIRFLOW_SECRET_KEY}
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: admin:admin
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /opt/airflow/passwords.json
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+  volumes:
+    - ./data/raw:/data/raw:ro
+    - ./airflow/dags:/opt/airflow/dags:ro   # DAG changes apply without rebuilding the image
 
 services:
   db:
@@ -91,7 +116,9 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # Prefect (replaced by Airflow; removed next): only with `--profile prefect`.
   prefect-server:
+    profiles: [prefect]
     image: moringa-bi:latest     # the app image already contains Prefect
     command: ["prefect", "server", "start", "--host", "0.0.0.0", "--port", "4200"]
     environment:
@@ -117,15 +144,53 @@ services:
   pipeline:
     <<: *app
     environment: *pipeline-db
-    command: ["moringa-flow", "run", "--triggered-by", "manual"]
+    command: ["moringa-pipeline", "run", "--triggered-by", "manual"]
     depends_on:
       migrate:
         condition: service_completed_successfully
-      prefect-server:
-        condition: service_healthy
     restart: "no"
 
+  airflow-init:
+    <<: *airflow
+    command: ["airflow", "db", "migrate"]
+    depends_on:
+      migrate:      # creates Airflow's login and database
+        condition: service_completed_successfully
+    restart: "no"
+
+  airflow-apiserver:
+    <<: *airflow
+    command: ["bash", "/opt/moringa/start-api-server.sh"]   # the image runs `airflow <command>` unless bash/python
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${AIRFLOW_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/v2/version"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  airflow-scheduler:
+    <<: *airflow
+    command: ["airflow", "scheduler"]
+    depends_on:
+      airflow-apiserver:  # tasks report to the API server
+        condition: service_healthy
+    restart: unless-stopped
+
+  airflow-dag-processor:
+    <<: *airflow
+    command: ["airflow", "dag-processor"]
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
   scheduler:
+    profiles: [prefect]
     <<: *app
     environment: *pipeline-db
     command: ["moringa-flow", "serve"]

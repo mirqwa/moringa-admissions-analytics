@@ -30,14 +30,15 @@ the weekly scheduler, and serves:
 | | URL | Sign in |
 |---|---|---|
 | Dashboard | http://localhost:8050 | `viewer`, `finance` or `admin`; the password is the `DASHBOARD_*_PASSWORD` value in `.env` (`change-me` from the example) |
-| Prefect UI (runs, retries, schedule) | http://localhost:4200 | none |
+| Airflow UI (the weekly DAG, runs, retries, task logs) | http://localhost:8080 | `admin`; the password is `AIRFLOW_ADMIN_PASSWORD` in `.env` |
 | PostgreSQL | localhost:5433 | `POSTGRES_*` in `.env` |
 
 - **Run the pipeline again:** `docker compose run --rm pipeline`. It is idempotent: on the
   same files it changes nothing.
-- **Ports:** change `WEB_PORT`, `PREFECT_PORT` or `POSTGRES_PORT` in `.env` if they are taken.
-  They listen on `127.0.0.1` only (`BIND_ADDRESS`), which keeps the database and Prefect's
-  unauthenticated API off the network.
+- **Run the weekly DAG now:** `make dag-run`, or **Trigger** in the Airflow UI.
+- **Ports:** change `WEB_PORT`, `AIRFLOW_PORT` or `POSTGRES_PORT` in `.env` if they are taken.
+  They listen on `127.0.0.1` only (`BIND_ADDRESS`), which keeps the database and Airflow's
+  API off the network.
 - **Database logins:** the dashboard and the pipeline connect with their own non-superuser
   logins (`WEB_DB_PASSWORD`, `PIPELINE_DB_PASSWORD`), which `migrate` creates. An existing
   `.env` needs these lines from `.env.example`; Compose stops with a clear message without them.
@@ -95,9 +96,13 @@ marts' golden figures, the dashboard's roles and speed, the Prefect retries, era
   every push, then builds the image and smoke-tests the whole compose stack, including a
   second, idempotent run.
 - `make smoke` (`scripts/smoke_stack.py`, also run in CI) checks the running stack from the
-  outside: the Prefect server has the weekly schedule, and over real HTTP a viewer is refused
-  revenue (403, no tab) while finance gets it. The test suite can't check these, because it
-  uses Flask's test client and no Prefect server.
+  outside: Airflow has the weekly DAG, active, on the configured schedule, and over real HTTP a
+  viewer is refused revenue (403, no tab) while finance gets it. The test suite can't check
+  these, because it uses Flask's test client and no Airflow.
+- `make dag-check` checks the DAG inside the Airflow image: it imports cleanly, has the right
+  shape and schedule, takes its retries from `config/pipeline.yaml`, and treats exit code 3
+  as "fail, don't retry". `make dag-run` triggers a whole run through Airflow's API and waits.
+  Both run in CI.
 
 ## Architecture
 

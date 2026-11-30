@@ -167,6 +167,37 @@ def ensure_login_roles(
     return done
 
 
+def ensure_airflow_database(
+    conninfo: str, name: str, password: str | None, database: str = "airflow", production: bool = False
+) -> bool:
+    """Create or update Airflow's login and its own metadata database (idempotent).
+
+    The login owns only that database: no superuser rights and no membership of the warehouse's
+    groups, so Airflow itself cannot read the warehouse (its tasks connect as the pipeline login).
+    Returns whether it was set up (not without a password).
+    """
+    if not password:
+        log.warning("no AIRFLOW_DB_PASSWORD: Airflow's database not created")
+        return False
+    if production and password == PLACEHOLDER_PASSWORD:
+        raise MigrationError(f"refusing the placeholder password for {name} with APP_ENV=production")
+    role = sql.Identifier(name)
+    with psycopg.connect(conninfo, autocommit=True) as conn:  # CREATE DATABASE: not in a transaction
+        if not conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (name,)).fetchone():
+            conn.execute(sql.SQL("CREATE ROLE {} LOGIN").format(role))
+        conn.execute(
+            sql.SQL(
+                "ALTER ROLE {} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION"
+                " NOBYPASSRLS PASSWORD {}"
+            ).format(role, sql.Literal(password))
+        )
+        if not conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", (database,)).fetchone():
+            conn.execute(sql.SQL("CREATE DATABASE {} OWNER {}").format(sql.Identifier(database), role))
+        conn.execute(sql.SQL("ALTER DATABASE {} OWNER TO {}").format(sql.Identifier(database), role))
+    log.info("airflow login %s and database %s ready", name, database)
+    return True
+
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     try:
@@ -176,6 +207,12 @@ def main() -> int:
             settings.db.conninfo(),
             web=(os.environ.get("WEB_DB_USER", "bi_web"), os.environ.get("WEB_DB_PASSWORD")),
             pipeline=(os.environ.get("PIPELINE_DB_USER", "bi_etl"), os.environ.get("PIPELINE_DB_PASSWORD")),
+            production=os.environ.get("APP_ENV", "development") == "production",
+        )
+        ensure_airflow_database(
+            settings.db.conninfo(),
+            os.environ.get("AIRFLOW_DB_USER", "airflow"),
+            os.environ.get("AIRFLOW_DB_PASSWORD"),
             production=os.environ.get("APP_ENV", "development") == "production",
         )
     except (ConfigError, MigrationError, psycopg.Error) as exc:
