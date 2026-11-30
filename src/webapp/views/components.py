@@ -15,17 +15,20 @@ import pandas as pd
 import plotly.graph_objects as go
 from dash import dash_table, dcc, html
 
-# Validated categorical palette (light mode), in fixed slot order.
-SERIES = ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647")
+# Categorical palette in fixed slot order, led by Moringa's orange and blue (moringaschool.com).
+# Validated (light mode, white surface) with the dataviz palette validator: every adjacent pair
+# is >= 16.8 Delta E apart for each colour-vision deficiency and 17.2 for normal vision. Gold,
+# teal and pink are below 3:1 against white, so every chart keeps its legend and table view.
+SERIES = ("#fa510f", "#0a96c1", "#f2a600", "#ee7fac", "#008a17", "#00b894", "#6a4ce2", "#ec4647")
 PRIMARY, SECONDARY = SERIES[0], SERIES[1]
-INK, INK_SECONDARY = "#191919", "#666666"
+INK, INK_SECONDARY = "#101f3c", "#5a6478"  # Moringa navy; navy-tinted grey (6:1 on white)
 GRID, AXIS, SURFACE = "#e7e7e7", "#c2c2c2", "#ffffff"
 DE_EMPHASIS = "#a3a3a3"
 
 # Colour follows the channel, never its rank.
 CHANNEL_COLORS = dict(zip(("Facebook", "Google", "Instagram", "LinkedIn", "TikTok"), SERIES, strict=False))
 
-FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'
+FONT = '"Gotham Rounded", system-ui, -apple-system, "Segoe UI", sans-serif'
 NO_DATA = "No data for these filters. Clear or widen the filters above."
 
 
@@ -106,12 +109,23 @@ def table_view(df: pd.DataFrame, columns: Sequence[tuple[str, str, str]], summar
                 columns=cols,
                 sort_action="native",
                 style_as_list_view=True,
-                style_cell={"fontFamily": FONT, "fontSize": 13, "padding": "6px 10px", "textAlign": "right"},
+                style_cell={
+                    "fontFamily": FONT,
+                    "fontSize": 13,
+                    "padding": "6px 10px",
+                    "textAlign": "right",
+                    "color": INK,
+                },
                 style_cell_conditional=[
                     {"if": {"column_id": c}, "textAlign": "left"} for c, _, kind in columns if kind == "text"
                 ],
                 style_table={"overflowX": "auto"},
-                style_header={"fontWeight": 600, "color": INK_SECONDARY, "backgroundColor": SURFACE},
+                style_header={
+                    "fontWeight": 600,
+                    "color": INK_SECONDARY,
+                    "backgroundColor": SURFACE,
+                    "borderBottom": "2px solid #feb281",  # Moringa peach, as on the tiles
+                },
             ),
         ],
     )
