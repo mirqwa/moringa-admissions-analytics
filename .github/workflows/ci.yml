@@ -53,7 +53,7 @@ jobs:
           pip-audit --progress-spinner off -r requirements/runtime.lock --require-hashes --disable-pip
 
       - name: Lint
-        run: ruff check src tests scripts && ruff format --check src tests scripts
+        run: ruff check src tests scripts airflow && ruff format --check src tests scripts airflow
 
       - name: Test
         # -rs prints skip reasons, so a silently skipped integration suite is visible.
@@ -93,8 +93,15 @@ jobs:
 
       - name: Schedule registered and roles enforced over HTTP
         # Signs in as viewer and finance through the real login form against gunicorn,
-        # and asks the Prefect server for the weekly deployment (scripts/smoke_stack.py).
+        # and asks Airflow's API for the weekly DAG (scripts/smoke_stack.py).
         run: python3 scripts/smoke_stack.py
+
+      - name: Airflow DAG checks (imports, shape, schedule, retries, exit codes)
+        run: docker compose exec -T airflow-scheduler python - < airflow/tests/check_dag.py
+
+      - name: Airflow runs the weekly DAG end to end
+        # Triggers moringa_weekly through the REST API and waits: every task must succeed.
+        run: python3 scripts/run_dag.py --timeout 600
 
       - name: Services connect without superuser rights
         # The dashboard's pooled connections must belong to bi_web, which is not a superuser.

@@ -1,5 +1,5 @@
 .PHONY: install lock lint test test-unit smoke db migrate up down pipeline web perf-db perf-data perf-bench perf-down \
-        backup backups restore backup-selftest
+        backup backups restore backup-selftest dag-check dag-run
 
 install:
 	pip install -e ".[dev]"
@@ -9,8 +9,8 @@ lock:
 	sh scripts/lock_deps.sh
 
 lint:
-	ruff check src tests scripts
-	ruff format --check src tests scripts
+	ruff check src tests scripts airflow
+	ruff format --check src tests scripts airflow
 
 # Unit tests need nothing; integration tests use the database from .env
 # (start it with `make db migrate`) and are skipped if it is not reachable.
@@ -23,6 +23,14 @@ test-unit:
 # Against the running stack (docker compose up): schedule registered, roles enforced over HTTP
 smoke:
 	python scripts/smoke_stack.py
+
+# Airflow (the running stack): checks of the DAG itself, inside the Airflow image; then one
+# whole run of the weekly DAG through Airflow's API, waiting for the result
+dag-check:
+	docker compose exec -T airflow-scheduler python - < airflow/tests/check_dag.py
+
+dag-run:
+	python scripts/run_dag.py
 
 # Backups (the `backup` service; scripts/backup/). Restoring the live database needs CONFIRM=yes:
 #   make restore FILE=moringa_dw_20261130T050000Z.dump CONFIRM=yes
