@@ -5,8 +5,8 @@ Monday instead of by hand. Six messy source extracts go through a tested Python 
 PostgreSQL star schema, and from there to a Dash dashboard served by Flask.
 
 - **Dashboard:** funnel, marketing efficiency and revenue (finance only), with shared filters.
-- **Pipeline:** extract → transform → load → 21 data-quality checks → publish, run by a Prefect
-  flow on Mondays at 05:00 (Nairobi), with retries and Slack alerts.
+- **Pipeline:** extract → transform → load → 21 data-quality checks → publish, run by an Airflow
+  DAG on Mondays at 05:00 (Nairobi), with retries and Slack alerts.
 - **Documents:** [data model](docs/data_model.md) · [performance at 1M rows](docs/performance.md)
   · [user guide](docs/user_guide.md) · [governance](docs/governance.md) ·
   [cloud design](docs/cloud_design.md) · [executive summary](docs/exec_summary.md) ·
@@ -86,7 +86,7 @@ make test            # ruff: make lint
 make smoke           # against the running stack (docker compose up)
 ```
 
-The suite has 371 tests: unit tests for every cleaning rule, and integration tests that run the
+The suite has 385 tests: unit tests for every cleaning rule, and integration tests that run the
 real pipeline against throw-away databases and assert the final tables. They also cover the
 marts' golden figures, the dashboard's roles and speed, retries and alerts when steps run as separate processes,
 erasure, and the
@@ -118,7 +118,7 @@ flowchart LR
     C -- critical fails --> X[roll back load<br/>alert Slack · red banner]
     C -- pass --> M[publish: refresh marts] --> K[(mart.*<br/>materialised views)]
     K --> D[Flask + Dash<br/>data-access layer] --> U[users by role]
-    O[Prefect flow<br/>Mon 05:00 EAT] -. runs .-> E
+    O[Airflow DAG<br/>Mon 05:00 EAT] -. one task per step .-> E
 ```
 
 - **raw:** a copy of every distinct file version, as received.
@@ -156,7 +156,7 @@ scripts/        generate_scale_data.py · benchmark_queries.py
 | **First-touch** attribution; latest record for person details | Matches "time from first contact" and what cost per lead measures | Last-touch (rewards retargeting); multi-touch (hard to explain) |
 | Idempotent upserts on natural keys, file hashes, and the newest-**delivered** file version wins | Re-runs change nothing; a delta file merges; a re-sent older file becomes current again | Truncate and reload (no incremental loads; loses history) |
 | Checks **inside** the load transaction; publish only after they pass | A critical failure rolls back, and leadership never sees bad data | Checking after publishing (the bad numbers are already on screen) |
-| **Prefect 3** flow plus a small Prefect server | Python-native retries, schedule and failure hooks; the server is needed for schedules and gives a UI | Airflow (scheduler, webserver and metadata DB for one weekly job); cron (no retries or visibility) |
+| **Airflow 3** DAG, one task per step, each a `moringa-pipeline step` command | The standard scheduler most data teams already run; per-task retries, logs and a UI; exit codes decide what is retried | Prefect (lighter, less widely run); cron (no retries or visibility) |
 | Marts as materialised views; Q1 and Q4 tuned by query rewrites, **no new indexes** | Measured at 1M rows: rewrites −23% and −27%; indexes < 7% ([performance](docs/performance.md)) | Partitioning (useful only at around 100M rows) |
 | Dash inside a Flask factory; all SQL in `data_access.py`; cache keyed by run | One place to review queries; a new run invalidates the cache by itself | SQL in callbacks |
 | Finance access enforced in the app **and** the database (`SET LOCAL ROLE`) | Hiding a tab isn't access control | App-only checks |
@@ -227,10 +227,17 @@ a reason code. Each file is reconciled: raw = staged + merged + quarantined + su
 
 ## Orchestration
 
-**Why Prefect.** The pipeline is plain Python; Prefect adds retries, a cron schedule and
-failure hooks without the scheduler, webserver and metadata database Airflow needs for one
-weekly job. A small Prefect server holds the schedule and shows every run. Monday 05:00
-(Nairobi) puts fresh numbers out before the Monday meeting.
+**Why Airflow.** It is the scheduler most data teams already run and know, so the pipeline
+is easy to operate and hand over: one DAG (`airflow/dags/moringa_weekly.py`), one task per step,
+retries per task, every task's log in the UI. The cost is weight (four services, its own metadata
+database), kept apart from the warehouse. Monday 05:00 (Nairobi) puts fresh numbers out before
+the Monday meeting.
+
+**How the DAG runs the pipeline.** `start → extract → transform → load (+ checks) → publish →
+finish`. Each task runs `moringa-pipeline step <name> --run-id <ID>` from the pipeline's own
+environment in the Airflow image, so Airflow's packages and ours never clash. Only the run ID
+passes between tasks; the data passes through the database. One run at a time
+(`max_active_runs=1`); `finish` runs whatever happened before it.
 
 **Retry policy** (`config/pipeline.yaml`): connect 3 × 30 s · extract 3 × 5 min · transform
 0 · load 2 × 2 min · publish 2 × 2 min · notify 3 × 30 s.
@@ -239,6 +246,8 @@ weekly job. A small Prefect server holds the schedule and shows every run. Monda
   same run.
 - Deterministic failures are not retried, because they would fail the same way: a file with
   the wrong header, duplicate columns or a non-UTF-8 encoding, and a failed critical check.
+  The step exits with code 3 and the task fails at once (`AirflowFailException`); exit 1
+  (temporary) is retried.
 - Overlapping runs are refused by an advisory lock.
 
 **How a failure surfaces:**
@@ -246,18 +255,18 @@ weekly job. A small Prefect server holds the schedule and shows every run. Monda
 2. A Slack message goes to `SLACK_WEBHOOK_URL`. Without a webhook, the alert is logged and
    stored in `ops.alert`.
 3. The dashboard shows a **red banner**: "Last refresh failed at …: showing data from …".
-4. The flow run is marked Failed in the Prefect UI. If the failure came before a run could be
-   recorded, for example because the database was unreachable, the flow's failure hook sends
-   the alert instead.
+4. The DAG run is marked failed in the Airflow UI, with the failed task's log. `finish` sends
+   the alert once. If the run could not even start (database unreachable), `finish` posts to
+   Slack directly.
 
 **Backfilling 12 months safely.**
-1. Pause the schedule and backfill into a copy of the warehouse, not production.
+1. Pause the DAG in Airflow and backfill into a copy of the warehouse, not production.
 2. Run once per month, oldest first, with that month's extracts:
    `moringa-pipeline run --source-dir <month folder> --as-of <month end> --triggered-by backfill`.
    Each run is idempotent, so a failed month is simply re-run.
 3. After each month, compare its reconciliation and check results with Finance's totals for
    that month.
-4. Switch the dashboard over only after sign-off, then resume the schedule.
+4. Switch the dashboard over only after sign-off, then unpause the DAG.
 
 The raw layer keeps every file version, so any month can be replayed later.
 

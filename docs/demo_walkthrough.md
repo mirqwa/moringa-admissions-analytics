@@ -11,13 +11,13 @@ Before starting: `docker compose up --build` is running, the dashboard is open a
 | Min | Step |
 |---:|---|
 | 0–3 | **The problem and the shape.** Six extracts arrive every Monday, and the analyst rebuilds the report by hand. Show the README architecture diagram: raw → staging → dw → checks → marts → dashboard. |
-| 3–5 | **It runs itself.** In the Prefect UI (http://localhost:4200), show the weekly deployment (Monday 05:00 EAT) and the last run's tasks. In `docs/sample_run.log`, show one JSON line per step with the run ID and row counts. |
+| 3–5 | **It runs itself.** In the Airflow UI (http://localhost:8080, `admin`), show the `moringa_weekly` DAG (Monday 05:00 EAT), the last run's six tasks and one task's log: the JSON lines with the run ID and row counts. Point out that a failed check fails `load` without retries, while a missing file is retried. |
 | 5–7 | **The answer on screen.** Open the Revenue tab and set the filter to Intake 2026-05: **KES 107.2M collected**. The question is why Finance sees about 114M. |
 | 7–15 | **Trace one shilling back** (the steps below). |
 | 15–18 | **Prove the gap.** Duplicates plus refunds explain all of the 6.1% (step 6), and the reconciliation table on the Revenue tab shows the same for the whole file. |
 | 18–21 | **Bad data never reaches leadership** (step 7). |
 | 21–23 | **Who sees what.** Sign in as `viewer`: no Revenue tab, and a direct request returns 403. PostgreSQL refuses `bi_viewer` too. Mention `pii.erase_person()` for the erasure request. |
-| 23–25 | **Quality and delivery:** `make test` (371 tests), the CI workflow, and release by promoting an image tag. Close with the limitations list in the README. |
+| 23–25 | **Quality and delivery:** `make test` (385 tests), the CI workflow, and release by promoting an image tag. Close with the limitations list in the README. |
 
 ## Tracing transaction T-81357 (May 2026 intake)
 

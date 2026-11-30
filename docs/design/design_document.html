@@ -6,7 +6,7 @@
 <style>
   @page { size: A4; margin: 18mm 16mm 18mm 16mm;
     @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt Helvetica, Arial, sans-serif; color: #888; }
-    @bottom-left { content: "Moringa BI: Solution Design (v0.3)"; font: 8pt Helvetica, Arial, sans-serif; color: #888; } }
+    @bottom-left { content: "Moringa BI: Solution Design (v0.4)"; font: 8pt Helvetica, Arial, sans-serif; color: #888; } }
   @page :first { @bottom-left { content: ""; } @bottom-right { content: ""; } }
   :root { --ink:#1b2333; --muted:#5b6475; --accent:#e8590c; --navy:#14213d; --line:#d9dee7; --soft:#f4f6fa; --ok:#2b8a3e; --warn:#b35c00; }
   html { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 9.6pt; color: var(--ink); line-height: 1.45; }
@@ -87,7 +87,7 @@
   <h1>Admissions Funnel &amp; Revenue BI<br>Solution Design</h1>
   <div class="sub">How the product is built from start to finish, and why each choice was made, before any code is written</div>
   <div class="meta">
-    Version 0.3 &nbsp;·&nbsp; 27 November 2026 &nbsp;·&nbsp; updated after the build<br>
+    Version 0.4 &nbsp;·&nbsp; 30 November 2026 &nbsp;·&nbsp; updated after the build; v0.4: Airflow replaces Prefect<br>
     Scope: Parts 1–5 of the assessment brief<br>
     Status: built. The design is kept as written, with errors corrected; what changed during the build is listed after the contents
   </div>
@@ -120,19 +120,19 @@
 
 <!-- ============ v0.3 CHANGES ============ -->
 <section style="break-after: page">
-<h2>What changed during the build (v0.3)</h2>
+<h2>What changed during the build (v0.3, v0.4)</h2>
 <p>The product was built in 13 tested stages (<code>docs/design/implementation_plan.md</code>). Most of the design held. These are the changes, each made for a measured reason; the sections below are corrected where they state a fact.</p>
 <table>
 <tr><th>Area</th><th>Design (v0.2)</th><th>As built, and why</th></tr>
 <tr><td>Data facts</td><td>7 negative lead→application durations</td><td><b>0</b>: the profiling script had a bug, found when the transform's figures were checked independently. Total campaign spend is <b>KES 8,890,330.00</b>.</td></tr>
-<tr><td>Orchestration</td><td>Prefect 2, no server</td><td><b>Prefect 3</b> (current release) plus a small <b>Prefect server</b>: the temporary in-process server can run flows but cannot schedule them. The server also gives a UI with every run and retry.</td></tr>
+<tr><td>Orchestration</td><td>Prefect 2, no server</td><td><b>Airflow 3</b>. Built first with Prefect 3 and a small Prefect server (the in-process server cannot schedule), then switched: Airflow is what most data teams already run, so the pipeline is easier to operate, hand over and explain. Each step became a separate command of the same run (<code>moringa-pipeline start | step | finish</code>), because an Airflow task is a separate process.</td></tr>
 <tr><td>Checks</td><td>Run after the load</td><td>Run <b>inside the load transaction</b>: a critical failure rolls the load back, so bad data never reaches the warehouse. Accepted values are critical even for one row; reject rate is critical above 20%; overpayment tolerance is 10 KES; alerts are sent on failure only.</td></tr>
 <tr><td>Re-sent files</td><td>Skip a file whose hash is known</td><td>The most recently <b>delivered</b> version of a file wins (<code>last_seen_at</code>), so re-sending an older, correct file after a broken one restores the correct values.</td></tr>
 <tr><td>Runs</td><td>(not covered)</td><td>An advisory lock refuses overlapping runs; abandoned runs are marked failed; a connection lost mid-run reconnects and finishes the same run.</td></tr>
 <tr><td>Performance</td><td>Composite and covering indexes, then a materialised view</td><td>Measured at 1M rows: query <b>rewrites</b> made Q4 23% and Q1 27% faster; covering indexes saved under 7% and were <b>not added</b>. See <code>docs/performance.md</code>.</td></tr>
 <tr><td>Access</td><td>Row-level security on revenue</td><td>Per-table grants plus <code>SET LOCAL ROLE</code> per request: the same effect, simpler, because revenue is whole tables, not rows.</td></tr>
 <tr><td>Erasure</td><td>Runbook outline</td><td>Built as <code>pii.erase_person()</code>: deletes, anonymises the finance records, suppresses future loads and stores row counts as evidence. Tested on a real person from the data.</td></tr>
-<tr><td>Deployment</td><td>pipeline + web</td><td>db, migrate, prefect-server, pipeline (one run), scheduler and web. <code>APP_ENV</code> lets placeholder secrets work locally while production refuses them.</td></tr>
+<tr><td>Deployment</td><td>pipeline + web</td><td>db, migrate, pipeline (one run), web, backup, and Airflow's api-server, scheduler, dag-processor and init (its metadata in its own database). <code>APP_ENV</code> lets placeholder secrets work locally while production refuses them.</td></tr>
 </table>
 </section>
 
@@ -211,7 +211,7 @@
 <div class="side">
   <div><b>ops</b> schema: <code>pipeline_run</code>, <code>step_log</code>, <code>rejects</code>, <code>dq_result</code>, <code>alert</code>, <code>erasure_suppression</code>. The dashboard reads it for "last refreshed" and run status.</div>
   <div><b>pii</b> schema: <code>person_contact</code> (name, email, phone). Only the pipeline and the authorised <code>pii_admin</code> role can read it.</div>
-  <div><b>Prefect</b> flow: weekly schedule (Monday 05:00 Nairobi time), retries, failure hook → Slack webhook stub + <code>ops.alert</code>.</div>
+  <div><b>Airflow</b> DAG: weekly schedule (Monday 05:00 Nairobi time), retries per task, <code>finish</code> task → Slack webhook stub + <code>ops.alert</code>. <i>(v0.4: Airflow replaced Prefect.)</i></div>
 </div>
 
 <div class="decision"><div class="hd">Decision 3.1: Layers in Postgres (raw → staging → dw → mart), with transformation in Python and SQL</div><div class="bd">
@@ -227,7 +227,7 @@
   <tr><td>Warehouse</td><td><b>PostgreSQL 16</b></td><td>Real primary/foreign keys and constraints, <code>EXPLAIN ANALYZE</code>, materialised views with concurrent refresh, partitioning, row-level security, and <code>percentile_cont</code> for medians and P90. Runs in one container. Very widely used.</td><td><b>DuckDB:</b> fast and simple, but no concurrent writers, no roles or row-level security, and weaker for showing database design and access control. <b>BigQuery:</b> the brief wants it to run locally with one command; BigQuery belongs in the cloud design (Task 4.3).</td></tr>
   <tr><td>Transformation</td><td><b>pandas 2 + SQL</b></td><td>Small data (about 35k rows); pandas is well known and easy to explain. SQL does the set-based loading.</td><td><b>polars:</b> faster, but speed isn't the bottleneck at this size and pandas is easier to defend. <b>dbt:</b> good for SQL models and tests, but adds a second toolchain to the delivery (listed as "next").</td></tr>
   <tr><td>Data quality</td><td><b>pandera</b> (DataFrames) + <b>SQL checks</b> (warehouse)</td><td>pandera validates staging DataFrames in Python with little code. Referential integrity, reconciliation and freshness are naturally SQL questions, so those run as SQL checks recorded in <code>ops.dq_result</code>.</td><td><b>Great Expectations:</b> heavy setup (context, stores, data docs) for the size of this project. <b>dbt tests:</b> would require dbt.</td></tr>
-  <tr><td>Orchestration</td><td><b>Prefect 3</b></td><td>Flows are plain Python. Per-task retries, cron schedules and failure hooks. A small Prefect server holds the schedule and gives a UI <i>(v0.3: needed; the temporary in-process server can run flows but not schedule them)</i>. Easy to explain in 3–4 lines, as the brief asks.</td><td><b>Airflow:</b> needs a scheduler, webserver, metadata database and workers, which is too much for one weekly job. <b>cron:</b> no retries, run history or failure hooks.</td></tr>
+  <tr><td>Orchestration</td><td><b>Airflow 3</b> <i>(v0.4; first built with Prefect 3)</i></td><td>The scheduler most data teams already run and know: one DAG, one task per step, retries per task, each task's log in the UI. Its weight (four services, a metadata database) is kept apart from the warehouse, and the pipeline runs in its own environment inside the Airflow image.</td><td><b>Prefect:</b> lighter and plain Python, but less widely run; it was the first choice. <b>cron:</b> no retries, run history or failure hooks.</td></tr>
   <tr><td>Web app</td><td><b>Flask + Dash</b> (Dash mounted on Flask), <b>Flask-Login</b>, <b>Flask-Caching</b></td><td>The brief requires Flask or Django with Dash. Flask is the server Dash already uses, so mounting it is simple and avoids the Django–Dash bridge.</td><td><b>Django + django-plotly-dash:</b> more structure (ORM, admin) than a read-only dashboard needs, plus a third-party bridge.</td></tr>
   <tr><td>Database access</td><td><b>SQLAlchemy Core</b> + psycopg 3</td><td>Parameterised queries and connection pooling without an ORM. Queries stay visible SQL, which helps keep the metric contract matching the SQL exactly.</td><td><b>An ORM:</b> hides the SQL that the user guide must match.</td></tr>
   <tr><td>Packaging, tests, lint</td><td>pyproject, pytest, ruff</td><td>Standard, quick and runs with one command.</td><td>tox or nox: not needed for one Python version.</td></tr>
@@ -364,8 +364,9 @@
   quality.py         pandera schemas + SQL checks → ops.dq_result
   alerts.py          Slack webhook (stub if unset) + ops.alert
   logging_utils.py   structlog JSON: run_id, step, rows_in/out/rejected, duration_ms
-  orchestrate.py     one run: extract → transform → load + checks → publish (shared by CLI and flow)
-  flow.py            Prefect flow: one task per step, retries, notify, on_failure hook
+  orchestrate.py     one run: extract → transform → load + checks → publish (in one process, or one step per process)
+airflow/dags/
+  moringa_weekly.py  Airflow DAG: one task per step, retries from config, finish → alert
   cli.py             moringa-pipeline run [--as-of DATE] [--full-refresh] [--source-dir PATH]</pre>
 
 <h3>Run sequence</h3>
@@ -399,10 +400,10 @@
   <tr><td>Freshness</td><td>The newest payment or lead date in the source is no more than 7 days before <code>as_of</code></td><td><span class="pill warn">warning</span> after 7 days → critical after 14 days</td></tr>
   <tr><td>Reject rate and business sanity (extra)</td><td>Reject rate per file (warning &gt; 5%, <b>critical &gt; 20%</b>); Enrolled ⇒ has a payment; overpaid beyond a 10 KES tolerance; negative durations; campaign months missing</td><td><span class="pill warn">warning</span></td></tr>
 </table>
-<p><b>How a failure surfaces (three ways):</b> (1) the run raises an error so Prefect marks it failed and retries according to policy; (2) the <code>on_failure</code> hook posts to <code>SLACK_WEBHOOK_URL</code>, or writes to <code>ops.alert</code> and the log if no webhook is set; (3) the dashboard header turns red ("Last refresh failed: showing data from &lt;date&gt;"), read from <code>ops.pipeline_run</code>.</p>
+<p><b>How a failure surfaces (three ways):</b> (1) the step exits with an error code, so Airflow fails the task and retries it according to policy (exit 1), or fails it at once (exit 3: a failed check or a wrong-shape file); (2) the <code>finish</code> task records the failure and posts to <code>SLACK_WEBHOOK_URL</code>, or writes to <code>ops.alert</code> and the log if no webhook is set; (3) the dashboard header turns red ("Last refresh failed: showing data from &lt;date&gt;"), read from <code>ops.pipeline_run</code>.</p>
 
-<div class="decision"><div class="hd">Decision 9.1: Prefect weekly flow, Monday 05:00 Africa/Nairobi, with per-step retries</div><div class="bd">
-<p><span class="lbl">Why (README text)</span>Prefect runs the pipeline as plain Python with built-in retries, schedules and failure hooks, and without the scheduler, webserver and metadata database Airflow needs. Monday 05:00 has fresh numbers ready before the Monday meeting the analyst currently prepares for. Retries cover temporary problems (database not ready, file still being written). Deterministic failures such as data-quality checks are not retried, because retrying can't fix them.</p>
+<div class="decision"><div class="hd">Decision 9.1: Airflow weekly DAG, Monday 05:00 Africa/Nairobi, with per-step retries <i>(v0.4: was Prefect)</i></div><div class="bd">
+<p><span class="lbl">Why (README text)</span>Airflow is the scheduler most data teams already run and know, so the pipeline is easy to operate and hand over: one DAG, one task per step, retries per task, every task's log in the UI. Its weight is kept apart from the warehouse. Monday 05:00 has fresh numbers ready before the Monday meeting the analyst currently prepares for. Retries cover temporary problems (database not ready, file still being written). Deterministic failures such as data-quality checks are not retried, because retrying can't fix them.</p>
 <p><span class="lbl">Retry policy</span>connect: 3 × 30 s · extract: 3 × 5 min · transform: 0 · load: 2 × 2 min (not after a failed critical check) · publish: 2 × 2 min · notify: 3 × 30 s.</p>
 </div></div>
 
@@ -461,7 +462,7 @@
 <h2>12. Deployment, security and governance</h2>
 <h3>Delivery</h3>
 <ul>
-  <li><b>docker-compose.yml:</b> <code>db</code> (postgres:16, healthcheck) → <code>migrate</code> (applies numbered SQL files in <code>sql/ddl/</code>, records them in <code>schema_migrations</code>) → <code>prefect-server</code> (schedule and UI) → <code>pipeline</code> (one run at start-up so the dashboard has data) and <code>scheduler</code> (<code>flow.serve()</code>, Monday 05:00) → <code>web</code> (gunicorn). One command: <code>docker compose up --build</code>.</li>
+  <li><b>docker-compose.yml:</b> <code>db</code> (postgres:16, healthcheck) → <code>migrate</code> (applies numbered SQL files in <code>sql/ddl/</code>, records them in <code>schema_migrations</code>) → <code>pipeline</code> (one run at start-up so the dashboard has data) → <code>web</code> (gunicorn); <code>airflow-init</code> → <code>airflow-apiserver</code> (UI), <code>airflow-scheduler</code> (runs the DAG's tasks, Monday 05:00) and <code>airflow-dag-processor</code>; <code>backup</code> (daily dumps). One command: <code>docker compose up --build</code>.</li>
   <li><b>Configuration:</b> environment variables only, documented in <code>.env.example</code>. <code>.env</code> is git-ignored. Separate database roles for pipeline, viewer, finance and PII admin.</li>
   <li><b>CI (GitHub Actions, every push):</b> ruff → pytest (unit tests, plus integration tests against a Postgres service container) → <code>docker build</code> and a smoke test of the whole compose stack, including a second, idempotent run.</li>
   <li><b>Release and rollback:</b> the image is tagged with the git SHA and promoted unchanged dev → staging → prod. Migrations are forward-only and backward-compatible (add first, remove later), so rolling back means redeploying the previous image tag. Data can be rolled back by restoring the pre-run snapshot or re-running the previous raw files.</li>
@@ -529,7 +530,7 @@
   <tr><td>4</td><td>Data-quality checks, alerts, run log (2.2, 2.3)</td><td>A deliberately broken fixture fails the run loudly and produces an alert</td></tr>
   <tr><td>5</td><td>Analytical queries and marts (1.2)</td><td>5 queries answered; integration test checks the funnel totals</td></tr>
   <tr><td>6</td><td>Dashboard (3.1–3.2)</td><td>Three views, filters, refresh banner, login and roles</td></tr>
-  <tr><td>7</td><td>Prefect flow, Docker Compose, CI (2.3, 4.1)</td><td>One-command start; CI green</td></tr>
+  <tr><td>7</td><td>Orchestration (Prefect, later Airflow), Docker Compose, CI (2.3, 4.1)</td><td>One-command start; CI green</td></tr>
   <tr><td>8</td><td>1M-row scaling and tuning (1.3)</td><td><code>performance.md</code> with before/after plans</td></tr>
   <tr><td>9</td><td>Written documents (3.3, 4.2, 4.3, 5.x, README)</td><td>Every required document present; fresh-clone test passes</td></tr>
 </table>

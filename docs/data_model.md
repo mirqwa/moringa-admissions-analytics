@@ -303,7 +303,8 @@ Materialised views, refreshed by the pipeline's `publish` step after a load and 
 | Login | Used by | Rights |
 |---|---|---|
 | `bi_web` | the dashboard | `NOINHERIT`, a member of `bi_viewer` and `bi_finance` only: it can read **nothing** until the app switches to one of them for a query (`SET LOCAL ROLE`) |
-| `bi_etl` | the pipeline (CLI, Prefect flow, scheduler) | a member of `bi_owner`, which owns every table, view, mart and function, but not the schemas or the migration log; not a superuser |
-| `POSTGRES_USER` | `moringa-migrate` only (and local development) | the superuser: applies migrations, creates the two logins from `WEB_DB_PASSWORD` / `PIPELINE_DB_PASSWORD`, and hands new objects to `bi_owner` |
+| `bi_etl` | the pipeline (CLI and the Airflow tasks) | a member of `bi_owner`, which owns every table, view, mart and function, but not the schemas or the migration log; not a superuser |
+| `airflow` | Airflow's own services | owns only the separate `airflow` database (Airflow's metadata); no rights in the warehouse |
+| `POSTGRES_USER` | `moringa-migrate` only (and local development) | the superuser: applies migrations, creates the logins from `WEB_DB_PASSWORD` / `PIPELINE_DB_PASSWORD` / `AIRFLOW_DB_PASSWORD`, and hands new objects to `bi_owner` |
 
 The pipeline connects as the database owner. Marts are granted per view (`100_marts.sql`), so money stays with `bi_finance`.
