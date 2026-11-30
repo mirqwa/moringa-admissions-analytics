@@ -23,7 +23,7 @@ dependencies = [
     "prefect>=3.0,<4",
     # Prefect 3.8.8 does not cap FastAPI, and FastAPI 0.155 removed an argument Prefect's
     # server still uses (Body(min_items=...)): every flow run fails to start without this pin.
-    "fastapi<0.155",
+    "fastapi<0.163",
     "gunicorn>=22.0",
 ]
 
