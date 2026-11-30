@@ -1,4 +1,4 @@
-.PHONY: install lint test test-unit db migrate up down pipeline web perf-db perf-data perf-bench perf-down
+.PHONY: install lint test test-unit smoke db migrate up down pipeline web perf-db perf-data perf-bench perf-down
 
 install:
 	pip install -e ".[dev]"
@@ -14,6 +14,10 @@ test:
 
 test-unit:
 	pytest tests/unit
+
+# Against the running stack (docker compose up): schedule registered, roles enforced over HTTP
+smoke:
+	python scripts/smoke_stack.py
 
 db:
 	docker compose up -d db
