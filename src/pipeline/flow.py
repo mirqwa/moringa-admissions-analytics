@@ -1,12 +1,14 @@
 """The weekly Prefect flow (design decision 9.1): the same steps as the CLI, with retries and a schedule.
 
-    moringa-flow run [--as-of YYYY-MM-DD]   # one run now (used by `docker compose run pipeline`)
+    moringa-flow run [--as-of YYYY-MM-DD] [--delta leads]   # one run now (`docker compose run pipeline`)
     moringa-flow serve                      # wait for the schedule: Monday 05:00 Africa/Nairobi
 
 Each step of `PipelineRun` becomes a Prefect task with the retry policy from
-config/pipeline.yaml. Prefect runs here without a separate server: the flow
-starts a temporary local API for itself (nothing extra to deploy; a Prefect
-server with its UI is listed as a next step in the README).
+config/pipeline.yaml. Only temporary problems are retried (a file still arriving,
+the database restarting); a file with the wrong shape or a failed critical check
+would fail the same way again. In Docker the flow talks to the `prefect-server`
+service, which holds the schedule and shows every run in its UI (a temporary
+in-process server can run a flow but cannot schedule one).
 
 How a failure surfaces (design section 9):
 1. the run is recorded as failed in ops.pipeline_run (the dashboard banner turns red);
@@ -31,6 +33,7 @@ from prefect.schedules import Cron
 
 from pipeline.alerts import post_to_slack
 from pipeline.config import Settings, load_settings
+from pipeline.extract import DeliveryPolicy, FileRejectedError
 from pipeline.logging_utils import configure_logging, get_logger
 from pipeline.orchestrate import ALERT_TITLE, PipelineRun
 from pipeline.quality import DataQualityError
@@ -60,11 +63,16 @@ def retry_policy(settings: Settings, step: str) -> dict[str, int]:
     }
 
 
-def _retry_unless_data_quality(task, task_run, state) -> bool:
-    """A load stopped by a critical check would fail identically: do not retry it."""
+# Failures that a retry would repeat exactly: a file with the wrong shape (header,
+# duplicate columns, encoding) and a load stopped by a critical data-quality check.
+PERMANENT_FAILURES = (FileRejectedError, DataQualityError)
+
+
+def _retry_if_transient(task, task_run, state) -> bool:
+    """Retry temporary problems (a file still arriving, the database restarting) only."""
     try:
         state.result()
-    except DataQualityError:
+    except PERMANENT_FAILURES:
         return False
     except Exception:
         return True
@@ -82,7 +90,7 @@ def connect(conninfo: str) -> psycopg.Connection:
     return psycopg.connect(conninfo, autocommit=True, connect_timeout=10)
 
 
-@task(name="extract", cache_policy=NONE)
+@task(name="extract", cache_policy=NONE, retry_condition_fn=_retry_if_transient)
 def extract(run: PipelineRun) -> None:
     run.extract()
 
@@ -92,7 +100,7 @@ def transform(run: PipelineRun) -> None:
     run.transform()
 
 
-@task(name="load", cache_policy=NONE, retry_condition_fn=_retry_unless_data_quality)
+@task(name="load", cache_policy=NONE, retry_condition_fn=_retry_if_transient)
 def load(run: PipelineRun) -> None:
     run.load()
 
@@ -136,7 +144,12 @@ def _alert_on_flow_failure(flow, flow_run, state) -> None:
 
 
 @flow(name="moringa-weekly", on_failure=[_alert_on_flow_failure])
-def weekly_pipeline(as_of: date | None = None, triggered_by: str = "schedule") -> dict[str, Any]:
+def weekly_pipeline(
+    as_of: date | None = None,
+    triggered_by: str = "schedule",
+    delta: list[str] | None = None,
+    accept_smaller: list[str] | None = None,
+) -> dict[str, Any]:
     settings = load_settings()
     configure_logging(settings.log_level)
     conninfo = settings.db.conninfo()
@@ -151,6 +164,7 @@ def weekly_pipeline(as_of: date | None = None, triggered_by: str = "schedule") -
         triggered_by=triggered_by,
         webhook_url=settings.slack_webhook_url,
         reconnect=lambda: psycopg.connect(conninfo, autocommit=True, connect_timeout=10),
+        delivery=DeliveryPolicy.from_settings(settings, delta or (), accept_smaller or ()),
     )
     try:
         with run:
@@ -180,11 +194,19 @@ def main(argv: list[str] | None = None) -> int:
     once = sub.add_parser("run", help="run the weekly flow once, now")
     once.add_argument("--as-of", type=date.fromisoformat)
     once.add_argument("--triggered-by", default="manual", choices=["manual", "schedule", "backfill", "test"])
+    once.add_argument("--delta", default="", help="sources delivered as delta files, comma-separated")
+    once.add_argument("--accept-smaller", default="", help="sources whose full export really shrank")
     sub.add_parser("serve", help="serve the weekly schedule (Monday 05:00 Africa/Nairobi)")
     args = parser.parse_args(argv)
 
     if args.command == "run":
-        state = weekly_pipeline(as_of=args.as_of, triggered_by=args.triggered_by, return_state=True)
+        state = weekly_pipeline(
+            as_of=args.as_of,
+            triggered_by=args.triggered_by,
+            delta=[s for s in args.delta.split(",") if s],
+            accept_smaller=[s for s in args.accept_smaller.split(",") if s],
+            return_state=True,
+        )
         return 0 if state.is_completed() else 1
 
     schedule = load_settings().pipeline["schedule"]

@@ -11,6 +11,7 @@ from prefect.testing.utilities import prefect_test_harness
 from pipeline import flow as flow_module
 from pipeline import orchestrate
 from pipeline.config import load_settings
+from pipeline.extract import FileRejectedError
 from pipeline.migrate import migrate
 from pipeline.quality import CheckResult, DataQualityError
 from tests.conftest import AS_OF, HMAC_KEY
@@ -65,6 +66,39 @@ def test_a_temporary_extract_failure_is_retried(flow_db, monkeypatch):
     flow_module.weekly_pipeline(triggered_by="test")
     assert len(calls) == 3  # policy: 3 retries for extract
     assert one(flow_db, "SELECT status FROM ops.pipeline_run") == "succeeded"
+
+
+def test_a_file_with_the_wrong_shape_is_not_retried_and_is_alerted_once(flow_db, monkeypatch, slack_stub):  # noqa: F811
+    """A wrong header cannot fix itself in 5 minutes: fail and alert at once (contrast: the flaky
+    extract above, which is retried because the file may still be arriving)."""
+    url, received = slack_stub
+    monkeypatch.setenv("SLACK_WEBHOOK_URL", url)
+    calls = []
+
+    def wrong_header(*args, **kwargs):
+        calls.append(1)
+        raise FileRejectedError("leads.csv: header does not match raw table. Missing: ['email']")
+
+    monkeypatch.setattr(orchestrate, "extract_all", wrong_header)
+    state = flow_module.weekly_pipeline(triggered_by="test", return_state=True)
+
+    assert state.is_failed()
+    assert len(calls) == 1  # no retries
+    assert one(flow_db, "SELECT status FROM ops.pipeline_run") == "failed"
+    assert len(received) == 1 and "header does not match" in received[0][1]["text"]
+
+
+def test_the_flow_passes_a_delta_declaration_to_extract(flow_db, monkeypatch):
+    seen = []
+    real = orchestrate.extract_all
+
+    def spy(conn, run_id, source_dir, sources, policy):
+        seen.append(policy)
+        return real(conn, run_id, source_dir, sources, policy)
+
+    monkeypatch.setattr(orchestrate, "extract_all", spy)
+    flow_module.weekly_pipeline(triggered_by="test", delta=["leads"])
+    assert seen[0].delta == frozenset({"leads"}) and seen[0].min_row_ratio == 0.5
 
 
 def test_a_failed_data_quality_check_is_not_retried_and_is_alerted_once(flow_db, monkeypatch, slack_stub):  # noqa: F811
