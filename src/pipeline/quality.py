@@ -137,6 +137,20 @@ def _freshness(name: str, table: str, date_key: str) -> Check:
     )
 
 
+def _rejects_this_run(reason_codes: str) -> str:
+    """Rows quarantined for these reasons in this run; NULL (not applicable) if the run did not transform."""
+    return (
+        "SELECT CASE WHEN EXISTS (SELECT 1 FROM ops.step_log WHERE run_id = %(run_id)s"
+        " AND step LIKE 'transform.%%') THEN (SELECT count(*) FROM ops.rejects WHERE run_id = %(run_id)s"
+        f" AND reason_code = ANY({reason_codes})) END"
+    )
+
+
+# Order of an application's life: a status may only move to the same or a later stage.
+_STATUS_STAGE = """CASE {col} WHEN 'applied' THEN 0 WHEN 'admitted' THEN 1 WHEN 'enrolled' THEN 2
+                   WHEN 'rejected' THEN 3 WHEN 'withdrawn' THEN 3 END"""
+
+
 # Staging rows that did not arrive in the warehouse with the same values.
 _LOAD_RECONCILIATION = """
 SELECT
@@ -202,13 +216,27 @@ CHECKS: tuple[Check, ...] = (
                      IS DISTINCT FROM (a.person_key, a.program_key, a.intake_key)""",
         fail_above=ZERO,
     ),
+    Check(
+        # Finance's export contradicts itself (same transaction ID, different amount, date or
+        # type). Every copy is held back, so publishing would understate revenue by an unknown sum.
+        name="integrity.conflicting_transactions",
+        expectation="0 payment rows held back: copies of their transaction ID differ (CONFLICTING_TXN)",
+        sql=_rejects_this_run("ARRAY['CONFLICTING_TXN']"),
+        fail_above=ZERO,
+    ),
+    Check(
+        # Applications for an intake missing from intakes.csv: usually a new intake not yet added.
+        # Publishing would leave the whole intake out, so fix the reference table first.
+        name="integrity.unknown_intake",
+        expectation="0 applications for an intake missing from intakes.csv (UNKNOWN_INTAKE)",
+        sql=_rejects_this_run("ARRAY['UNKNOWN_INTAKE']"),
+        fail_above=ZERO,
+    ),
     # ---- Accepted values (critical) -----------------------------------------
     Check(
         name="accepted_values",
         expectation="0 rows with a status, program, channel, campaign or currency outside the accepted list",
-        sql="SELECT CASE WHEN EXISTS (SELECT 1 FROM ops.step_log WHERE run_id = %(run_id)s"
-        " AND step LIKE 'transform.%%') THEN (SELECT count(*) FROM ops.rejects WHERE run_id = %(run_id)s"
-        " AND reason_code = ANY(%(unaccepted)s)) END",
+        sql=_rejects_this_run("%(unaccepted)s"),
         fail_above=ZERO,
     ),
     # ---- Reject rates (warning; critical when extreme) ----------------------
@@ -240,6 +268,24 @@ CHECKS: tuple[Check, ...] = (
         name="sanity.negative_durations",
         expectation="0 people who applied before their first lead, or paid before applying",
         sql=_JOURNEYS,
+        warn_above=ZERO,
+    ),
+    Check(
+        # More refunded than paid: the collected amount of the application would be negative.
+        name="sanity.refund_exceeds_payments",
+        expectation="0 applications whose refunds exceed their payments",
+        sql="""SELECT count(*) FROM (SELECT application_id FROM dw.fact_payment
+                                    GROUP BY 1 HAVING sum(amount_kes) < 0) x""",
+        warn_above=ZERO,
+    ),
+    Check(
+        # A status going back a stage between deliveries (e.g. enrolled -> applied) is almost
+        # always a source-system error. The load keeps the old status in previous_status.
+        name="sanity.status_regression",
+        expectation="0 applications whose status moved back a stage in this run (e.g. enrolled -> applied)",
+        sql=f"""SELECT count(*) FROM dw.fact_application
+                WHERE _run_id = %(run_id)s AND previous_status IS NOT NULL
+                  AND {_STATUS_STAGE.format(col="status")} < {_STATUS_STAGE.format(col="previous_status")}""",
         warn_above=ZERO,
     ),
     Check(
