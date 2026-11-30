@@ -316,7 +316,8 @@ daily backups keep older states, so any month in that window can be replayed lat
 7. **Email typos create a second person** (`jane@gmal.com` vs `jane@gmail.com`): HMAC
    identity matches exact normalised values only. Fuzzy matching would have to run on contact
    details inside the `pii` schema, a larger change.
-8. **Replace `dash_table.DataTable`**, which Dash has deprecated, with `dash-ag-grid`.
+8. **Replace the last two `dash_table.DataTable`s** (the sortable funnel and reconciliation
+   tables), which Dash has deprecated, with `dash-ag-grid`; every other table is plain HTML.
 9. **A smaller Airflow image:** it is the official Airflow image (2.4 GB) plus the pipeline's
    own environment. A slimmer base, or the pipeline as its own image run by Airflow's Docker
    operator, would cut it.
@@ -324,6 +325,16 @@ daily backups keep older states, so any month in that window can be replayed lat
    include.
 11. **Scale:** at 10× volume, refresh `mart_person_journey` for recent intakes only and
     partition `fact_lead` by month. Timings are from a laptop with default PostgreSQL settings.
+12. **Transform only what changed:** at 10× volume a re-run on unchanged files still takes
+    about 33 s, mostly the Python transform of every source. Skipping sources whose current
+    file versions are unchanged since the last run would make that near zero.
+13. **A source registry:** adding a source file today means editing the raw table, the
+    expected columns, the transform and the load. One declared list of sources (file, keys,
+    columns, target) would drive them, with the upserts generated from it.
+14. **Compress the dashboard's JavaScript:** a browser's first visit downloads 6.9 MB
+    uncompressed, which adds about 1 s on the 1M-row database (2.1–2.4 s for the funnel tab;
+    later visits take 1.5 s). Turning on Dash's compression (`flask-compress`) or serving the
+    assets from a CDN would cut it.
 
 ## About the commit history
 
