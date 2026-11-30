@@ -4,8 +4,8 @@
 #
 #   db         PostgreSQL 16 (host port ${POSTGRES_PORT:-5433})
 #
-# Published ports listen on 127.0.0.1 only (BIND_ADDRESS): Prefect's API has no
-# authentication, and the database should not be reachable from the network.
+# Published ports listen on 127.0.0.1 only (BIND_ADDRESS): the database and Airflow's API
+# should not be reachable from the network.
 #
 #   migrate    applies sql/ddl/*.sql, then exits
 #   pipeline   one run now (extract -> ... -> publish), then exits;
@@ -30,7 +30,6 @@ x-app: &app
     POSTGRES_HOST: db        # containers reach the database by service name ...
     POSTGRES_PORT: "5432"    # ... on its internal port, whatever the host port is
     DATA_DIR: /data/raw
-    PREFECT_API_URL: http://prefect-server:4200/api
   volumes:
     - ./data/raw:/data/raw:ro
 
@@ -116,31 +115,6 @@ services:
         condition: service_healthy
     restart: "no"
 
-  # Prefect (replaced by Airflow; removed next): only with `--profile prefect`.
-  prefect-server:
-    profiles: [prefect]
-    image: moringa-bi:latest     # the app image already contains Prefect
-    command: ["prefect", "server", "start", "--host", "0.0.0.0", "--port", "4200"]
-    environment:
-      PREFECT_HOME: /prefect
-      PREFECT_SERVER_ANALYTICS_ENABLED: "false"
-      PREFECT_UI_API_URL: http://localhost:${PREFECT_PORT:-4200}/api
-      # The server writes a build of its UI at start-up; site-packages is read-only for the app user.
-      PREFECT_SERVER_UI_STATIC_DIRECTORY: /prefect/ui
-    volumes:
-      - prefect:/prefect
-    ports:
-      - "${BIND_ADDRESS:-127.0.0.1}:${PREFECT_PORT:-4200}:4200"
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4200/api/health', timeout=3)"]
-      interval: 5s
-      timeout: 5s
-      retries: 24
-    depends_on:
-      migrate:      # not needed by Prefect; makes `up --build` build the shared image first
-        condition: service_completed_successfully
-    restart: unless-stopped
-
   pipeline:
     <<: *app
     environment: *pipeline-db
@@ -187,18 +161,6 @@ services:
     depends_on:
       airflow-init:
         condition: service_completed_successfully
-    restart: unless-stopped
-
-  scheduler:
-    profiles: [prefect]
-    <<: *app
-    environment: *pipeline-db
-    command: ["moringa-flow", "serve"]
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-      prefect-server:
-        condition: service_healthy
     restart: unless-stopped
 
   web:
@@ -251,6 +213,5 @@ services:
 
 volumes:
   pgdata:
-  prefect:
   perfdata:
   backups:
