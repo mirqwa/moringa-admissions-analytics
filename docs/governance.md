@@ -71,7 +71,9 @@ It is enforced twice, so one mistake is not enough to leak anything:
 - **Database:** only `bi_finance` can read `dw.fact_payment`, `mart.mart_revenue` and
   `mart.mart_reconciliation`. Every dashboard query runs under the signed-in user's role
   (`SET LOCAL ROLE`), so even a bug in the app gets *permission denied* from PostgreSQL for a
-  viewer.
+  viewer. The dashboard's own login, `bi_web`, has **no privileges of its own**, and neither it
+  nor the pipeline's login is a superuser: a compromised dashboard reads what a viewer or
+  finance user can, nothing more ([data model: who connects as what](data_model.md)).
 - **App:** Flask-Login gives each user a role. Viewers don't get the Revenue tab, and any
   request for a revenue chart is refused with 403 on the server. Hiding the tab is not the
   protection.

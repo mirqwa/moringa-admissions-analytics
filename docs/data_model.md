@@ -298,4 +298,12 @@ Materialised views, refreshed by the pipeline's `publish` step after a load and 
 | `bi_finance` | Everything `bi_viewer` can, plus `fact_payment`, `mart_revenue`, `mart_reconciliation` | `pii.*`, `ops.rejects` |
 | `pii_admin` | `ops.rejects`; contact details **only** via `pii.reidentify(person_key, reason)` (logged); erasure via `pii.erase_person(person_key, request_ref)` ([governance §5](governance.md)) | `pii.person_contact` directly |
 
+**Who connects as what** (migration 150, least privilege). No service uses the superuser:
+
+| Login | Used by | Rights |
+|---|---|---|
+| `bi_web` | the dashboard | `NOINHERIT`, a member of `bi_viewer` and `bi_finance` only: it can read **nothing** until the app switches to one of them for a query (`SET LOCAL ROLE`) |
+| `bi_etl` | the pipeline (CLI, Prefect flow, scheduler) | a member of `bi_owner`, which owns every table, view, mart and function, but not the schemas or the migration log; not a superuser |
+| `POSTGRES_USER` | `moringa-migrate` only (and local development) | the superuser: applies migrations, creates the two logins from `WEB_DB_PASSWORD` / `PIPELINE_DB_PASSWORD`, and hands new objects to `bi_owner` |
+
 The pipeline connects as the database owner. Marts are granted per view (`100_marts.sql`), so money stays with `bi_finance`.
