@@ -297,6 +297,10 @@ daily backups keep older states, so any month in that window can be replayed lat
 
 ## Known limitations and next steps (in priority order)
 
+Ranked by risk: people's personal data and access first (1–2), then whether the numbers can be
+trusted (3–7), then upkeep (8–10), then scale, which the measurements show is not needed yet
+(11–14).
+
 1. **Apply the erasure suppression list at extract as well as at transform.** Today, if a
    source system still sends an erased person, raw stores the file as received; the transform
    drops them, so they never reach the warehouse ([governance §5](docs/governance.md)).
