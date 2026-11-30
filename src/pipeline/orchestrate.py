@@ -4,13 +4,11 @@
 lock, the run record and its outcome. Each step is one method, so the two
 ways of running the pipeline share every line of logic:
 
-- the CLI (`execute_run`) calls the steps in order;
-- the Prefect flow (`pipeline/flow.py`) wraps each step in a task with its own
-  retry policy, which is why a step must be safe to call again after a failure;
+- in one process (`execute_run`; CLI `run`): the steps in order;
 - one step per process (`begin_run`, `run_one_step`, `end_run`; CLI `start`, `step`,
-  `finish`) for schedulers such as Airflow, whose tasks are separate processes. The run
-  ID ties the steps together; each step takes the run lock while it works; exit codes
-  say whether a failure is worth retrying.
+  `finish`), as the Airflow DAG runs it: each task is a separate process. The run ID ties
+  the steps together; each step takes the run lock while it works; exit codes say whether
+  a failure is worth retrying, and a retried step must be safe to call again.
 
     lock -> mark abandoned runs failed -> start run
          -> extract -> transform -> load [checks run inside the load transaction]
@@ -58,7 +56,7 @@ EXIT_OK = 0
 EXIT_RETRY = 1  # a temporary problem (database down, a file still arriving): worth retrying
 EXIT_PERMANENT = 3  # would fail the same way again (failed critical check, wrong-shape file, run over)
 EXIT_RUN_FAILED = 4  # `finish`: the run is recorded as failed (and alerted)
-# Failures that a retry would repeat exactly (the Prefect flow uses the same rule).
+# Failures that a retry would repeat exactly: not worth retrying.
 PERMANENT_FAILURES = (DataQualityError, FileRejectedError)
 
 

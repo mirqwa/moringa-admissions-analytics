@@ -88,7 +88,8 @@ make smoke           # against the running stack (docker compose up)
 
 The suite has 371 tests: unit tests for every cleaning rule, and integration tests that run the
 real pipeline against throw-away databases and assert the final tables. They also cover the
-marts' golden figures, the dashboard's roles and speed, the Prefect retries, erasure, and the
+marts' golden figures, the dashboard's roles and speed, retries and alerts when steps run as separate processes,
+erasure, and the
 1M-row generator.
 - Integration tests need the database (`make db`). If it can't be reached they are skipped
   with a printed reason, never silently.
@@ -136,7 +137,8 @@ flowchart LR
 
 ```
 src/pipeline/   extract.py · transform/ (pure cleaning functions) · load.py · quality.py · publish.py
-                orchestrate.py (one run, shared by CLI and flow) · flow.py (Prefect) · cli.py · migrate.py
+                orchestrate.py (one run, in one process or one step per process) · cli.py · migrate.py
+airflow/        Dockerfile · dags/moringa_weekly.py (the weekly DAG) · tests/check_dag.py
 src/webapp/     app.py (Flask factory) · auth.py · data_access.py (all SQL) · dashboard.py · views/
 sql/ddl/        numbered migrations (schema, roles, marts, tuning, erasure)
 sql/queries/    the five analytical queries (Task 1.2) · sql/perf/: plans before/after tuning
@@ -183,7 +185,7 @@ stored. The expected columns come from the `raw` table definitions (`sql/ddl/060
 
 A refused file stops the run before anything reaches staging. A **delta file** (only new or
 changed rows) is expected to be small: declare it with `--delta leads` (both
-`moringa-pipeline run` and `moringa-flow run`). It is then not size-checked, and it never
+`moringa-pipeline run` and `moringa-pipeline step extract`). It is then not size-checked, and it never
 becomes the reference for the next check. For a full export that genuinely shrank, confirm with
 the source owner, then use `--accept-smaller leads`.
 
@@ -300,8 +302,9 @@ The raw layer keeps every file version, so any month can be replayed later.
    identity matches exact normalised values only. Fuzzy matching would have to run on contact
    details inside the `pii` schema, a larger change.
 8. **Replace `dash_table.DataTable`**, which Dash has deprecated, with `dash-ag-grid`.
-9. **Smaller images:** one 617 MB image serves every service, mostly because of Prefect's
-   server.
+9. **A smaller Airflow image:** it is the official Airflow image (2.4 GB) plus the pipeline's
+   own environment. A slimmer base, or the pipeline as its own image run by Airflow's Docker
+   operator, would cut it.
 10. **Cohort retention** needs progression or attendance data, which the extracts don't
    include.
 11. **Scale:** at 10× volume, refresh `mart_person_journey` for recent intakes only and
