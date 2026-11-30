@@ -8,6 +8,7 @@ import uuid
 from datetime import date
 from decimal import Decimal
 
+import pandas.errors
 import pytest
 import sqlalchemy.exc
 
@@ -149,7 +150,10 @@ def test_filters_narrow_the_data(ctx):
 
 def test_the_database_refuses_revenue_to_a_viewer_role(ctx):
     """Defence in depth: even if the app's checks were bypassed, bi_viewer cannot read the money marts."""
-    with pytest.raises(sqlalchemy.exc.ProgrammingError, match="permission denied"):
+    # pandas 2 lets SQLAlchemy's error through; pandas 3 wraps it in its own DatabaseError.
+    # Either way the refusal comes from PostgreSQL: "permission denied".
+    refused = (sqlalchemy.exc.ProgrammingError, pandas.errors.DatabaseError)
+    with pytest.raises(refused, match="permission denied"):
         da.get_revenue_by_intake(da.Filters(intakes=("2026-01",)), "viewer")
 
 
