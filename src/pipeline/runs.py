@@ -99,6 +99,10 @@ def record_step(conn: psycopg.Connection, run_id: uuid.UUID, rec: StepRecord) ->
             INSERT INTO ops.step_log (run_id, step, started_at, finished_at, status,
                                       rows_in, rows_out, rows_rejected, details)
             VALUES (%s, %s, %s, now(), %s, %s, %s, %s, %s)
+            ON CONFLICT (run_id, step) DO UPDATE   -- a retried step replaces its earlier record
+            SET started_at = EXCLUDED.started_at, finished_at = EXCLUDED.finished_at,
+                status = EXCLUDED.status, rows_in = EXCLUDED.rows_in, rows_out = EXCLUDED.rows_out,
+                rows_rejected = EXCLUDED.rows_rejected, details = EXCLUDED.details
             """,
             (
                 run_id,

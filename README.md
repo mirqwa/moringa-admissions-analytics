@@ -56,6 +56,14 @@ make pipeline        # one run (moringa-pipeline run; --help for options)
 make web             # dashboard on http://localhost:8050
 ```
 
+**One step per process.** A scheduler whose tasks are separate processes runs a pipeline run
+as `moringa-pipeline start` (prints the run ID), then `step extract|transform|load|publish
+--run-id <ID>`, then `finish --run-id <ID>`. The steps share only the run ID and the database;
+each holds the run lock while it works, and `load` runs the data-quality checks inside its
+transaction, as `run` does. **Exit codes tell the scheduler what to do:** 0 done, 1 temporary
+(retry), 3 permanent (don't retry: a failed critical check or a wrong-shape file), and 4 when
+`finish` records a failed run, which it alerts once.
+
 **Dependencies are locked.** `requirements/runtime.lock` (what the image installs) and
 `requirements/dev.lock` (plus pytest and ruff, what CI installs) pin every package, including
 indirect ones, to an exact version **with hashes**, so every build installs the same, verified
