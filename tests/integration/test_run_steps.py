@@ -1,8 +1,8 @@
 """One step per process (`moringa-pipeline start | step | finish`), the way Airflow runs it.
 
 Each command is a separate call with its own connection, as separate task processes would be;
-only the run ID passes between them. The same promises as the in-process run and the Prefect
-flow: a failed critical check leaves the warehouse unchanged and is not worth retrying, a
+only the run ID passes between them. The same promises as the in-process run: a failed
+critical check leaves the warehouse unchanged and is not worth retrying, a
 temporary problem is, and a failed run is alerted exactly once.
 """
 
@@ -15,6 +15,7 @@ import psycopg
 import pytest
 
 from pipeline import cli, orchestrate
+from pipeline.config import load_settings
 from pipeline.extract import FileRejectedError
 from pipeline.migrate import migrate
 from pipeline.orchestrate import EXIT_OK, EXIT_PERMANENT, EXIT_RETRY, EXIT_RUN_FAILED
@@ -183,3 +184,22 @@ def test_a_new_start_marks_a_run_left_unfinished_as_abandoned(steps_db, capsys):
     assert one(steps_db, "SELECT status FROM ops.pipeline_run WHERE run_id = %s", first) == "failed"
     assert one(steps_db, "SELECT status FROM ops.pipeline_run WHERE run_id = %s", second) == "running"
     assert step("extract", first) == EXIT_PERMANENT
+
+
+def test_the_extract_step_passes_a_delta_declaration_on(steps_db, capsys, monkeypatch):
+    seen, real = [], orchestrate.extract_all
+
+    def spy(conn, run_id, source_dir, sources, policy):
+        seen.append(policy)
+        return real(conn, run_id, source_dir, sources, policy)
+
+    monkeypatch.setattr(orchestrate, "extract_all", spy)
+    run_id = start(capsys)
+    assert cli.main(["step", "extract", "--run-id", run_id, "--delta", "leads"]) == EXIT_OK
+    assert seen[0].delta == frozenset({"leads"}) and seen[0].min_row_ratio == 0.5
+
+
+def test_schedule_is_monday_0500_nairobi():
+    """What the DAG reads (airflow/tests/check_dag.py checks the DAG really uses it)."""
+    schedule = load_settings().pipeline["schedule"]
+    assert (schedule["cron"], schedule["timezone"]) == ("0 5 * * 1", "Africa/Nairobi")
