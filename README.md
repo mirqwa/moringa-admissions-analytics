@@ -84,15 +84,15 @@ files. `pyproject.toml` keeps the version ranges.
 ## Testing
 
 ```bash
-make test            # ruff: make lint
+python -m venv .venv && source .venv/bin/activate && make install   # once (Python 3.10+)
+make test            # the suite; needs the database running (docker compose up, or make db migrate)
+make lint            # ruff
 make smoke           # against the running stack (docker compose up)
 ```
 
 The suite has 404 tests: unit tests for every cleaning rule, and integration tests that run the
 real pipeline against throw-away databases and assert the final tables. They also cover the
-marts' golden figures, the dashboard's roles and speed, retries and alerts when steps run as separate processes,
-erasure, and the
-1M-row generator.
+marts' golden figures, the dashboard's roles and speed, retries and alerts when steps run as separate processes, erasure, and the 1M-row generator.
 - Integration tests need the database (`make db`). If it can't be reached they are skipped
   with a printed reason, never silently.
 - CI (`.github/workflows/ci.yml`) runs lint and the full suite against a Postgres service on
