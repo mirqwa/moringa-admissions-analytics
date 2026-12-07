@@ -98,7 +98,11 @@ moringa-pipeline run      # the good files again: green banner
   kept, so it can change later.
 - **Why SCD Type 2?** The March 2026 rename also changed the fee. Expected fees use the version
   valid on the intake start date.
-- **Why not dbt or Airflow?** For one weekly job they add more to run than they give back.
-  The README lists the rejected alternatives.
+- **Why Airflow?** It is the scheduler most data teams already run, so the pipeline is easy
+  to hand over: one task per step, retries per task, and every log in the UI. The README's
+  Orchestration section has the retry policy.
+- **Why not dbt?** The hard part is parsing messy text (campaign names, date formats), which is
+  clearer as unit-tested Python; aggregation stays in SQL. The README's design decisions table
+  lists the rejected alternatives.
 - **What breaks at 10× volume?** See `docs/performance.md`: partition `fact_lead`, and refresh
   the journey mart incrementally.
