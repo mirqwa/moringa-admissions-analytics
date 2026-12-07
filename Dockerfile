@@ -6,7 +6,7 @@
 # compilers, no pip cache, no source tree. It runs as a non-root user.
 # Source data is NOT in the image: it is mounted read-only at /data/raw.
 
-FROM python:3.12-slim AS build
+FROM python:3.15-slim AS build
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN python -m venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH
@@ -18,7 +18,7 @@ COPY pyproject.toml ./
 COPY src ./src
 RUN pip install --no-deps .
 
-FROM python:3.12-slim
+FROM python:3.15-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH=/opt/venv/bin:$PATH \
